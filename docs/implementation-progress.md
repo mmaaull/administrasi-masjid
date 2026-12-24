@@ -86,7 +86,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 |---|---|---|---|
 | 00 | Audit project dan dokumentasi | Pemeriksaan sumber, runtime, koneksi dan baseline uji | completed |
 | 01 | Layout dan komponen admin responsif | 00, dependensi frontend dan build. Shell aman tanpa data internal. | completed |
-| 02 | Auth dan provisioning admin | 01, guard dan migration users bawaan, kebijakan akses awal T-10 | not started |
+| 02 | Auth dan provisioning admin | 01, guard dan migration users bawaan, kebijakan akses awal T-10 | completed |
 | 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | not started |
 | 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | not started |
 | 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | not started |
@@ -176,3 +176,61 @@ Build frontend belum dijalankan karena dependensi lokal belum terpasang. Belum a
 4. Pengujian responsif dilakukan pada Chrome lokal. UAT pada perangkat fisik dan browser lain belum dilakukan. Folder project masih belum dikenali sebagai working tree Git sehingga diff terhadap riwayat commit tidak tersedia. Keduanya tidak menghalangi verifikasi shell tahap ini.
 
 Login, provisioning admin, perubahan schema dan koneksi ke data keuangan menunggu instruksi tahap terkait.
+
+## Tahap 02 — Autentikasi administrator
+
+**Status: completed · 24 Desember 2026.** FR-001–005 dan UC-01/02/25 diimplementasikan dengan guard session Laravel yang sudah tersedia. Tahap 01 telah diperiksa sebagai prasyarat. Tahap 03–19 menunggu instruksi berikutnya.
+
+### Fitur dan integrasi
+
+- Login email/password memvalidasi akun aktif, memakai pesan kegagalan umum, dan mengganti ID session setelah berhasil.
+- Logout melalui POST dengan CSRF mengakhiri autentikasi, menghapus isi session dan memperbarui token CSRF.
+- Dashboard dan seluruh endpoint profil memakai middleware web, auth, akun aktif dan auth.session. Status akun diperiksa pada setiap request internal. Perubahan password mengakhiri sesi perangkat lain saat request berikutnya.
+- Profil memvalidasi nama maksimal 100 karakter, email unik dan password saat ini. Pengguna hanya dapat mengubah profilnya sendiri. Perubahan email mengosongkan penanda verifikasi lama.
+- Password baru harus dikonfirmasi, minimal 12 karakter, maksimal 72 karakter sekaligus 72 byte untuk kompatibilitas bcrypt. Cast hashed pada model menyimpan hash. Password/token tidak dimasukkan ke old input oleh penanganan exception bawaan Laravel.
+- Pembatasan percobaan login adalah 5 percobaan per kombinasi email/IP per 60 detik, ditambah throttle endpoint 30 request per menit. Endpoint profil/password dibatasi 10 request per menit. Angka ini merupakan pilihan implementasi tahap 02.
+- Navigasi menyediakan Profil dan password serta form Keluar. Form login/profil memakai komponen input, error, button dan flash tahap 01.
+- Command interaktif `php artisan admin:create` meminta nama, email unik, password tersembunyi dan konfirmasi. Input noninteraktif ditolak. Seeder bawaan kini tidak membuat akun contoh. Tidak ada akun dev/produksi yang dibuat dalam pelaksanaan tahap ini.
+- Endpoint registrasi dan pemulihan password email tidak didaftarkan. Serving URL sementara disk privat bawaan dinonaktifkan melalui `config/filesystems.php` sehingga route GET/PUT storage publik hilang. Download privat dapat diintegrasikan dengan otorisasi pada tahap fiturnya.
+- Cakupan NFR-001–004/024 diverifikasi melalui autentikasi, validasi, escaping Blade dan CSRF. NFR-005 (HTTPS produksi) menunggu lingkungan deployment.
+
+### Perubahan schema dan dependensi
+
+Koneksi efektif diperiksa sebelum perubahan dan menunjukkan environment lokal, driver MySQL serta nol tabel dalam schema target. Tiga migration bawaan sudah dibaca dan ditinjau. Satu migration additive `2026_12_24_000001_add_is_active_to_users_table.php` menambahkan boolean `users.is_active` dengan default true sesuai BAB 5. Model menggunakan cast boolean dan field tersebut tidak masuk mass assignment dari form.
+
+`php artisan migrate --pretend --no-interaction` menampilkan SQL yang ditinjau dan membuat tabel metadata migration saat persiapan database kosong. Setelah itu `php artisan migrate --no-interaction` berhasil menerapkan keempat migration pada MySQL dev. `migrate:status` mencatat semuanya Ran. Tabel bawaan pengguna/session/cache/queue tersedia untuk konfigurasi aplikasi. Tahap 03 harus menggunakan kembali tabel users dan kolom is_active ini.
+
+Tidak diperlukan paket baru atau perubahan versi stack. Build aset dilakukan kembali dengan dependensi yang tersedia.
+
+### Daftar file
+
+| Kelompok | File dibuat/diubah |
+|---|---|
+| Controller baru | `app/Http/Controllers/AuthController.php`, `app/Http/Controllers/ProfileController.php` |
+| Middleware dan validasi baru | `app/Http/Middleware/EnsureActiveAdministrator.php`, `app/Support/AdminValidation.php` |
+| Provisioning baru | `app/Console/Commands/CreateAdministrator.php` |
+| Model, migration dan seeder | `app/Models/User.php`, `database/migrations/2026_12_24_000001_add_is_active_to_users_table.php`, `database/seeders/DatabaseSeeder.php` |
+| Routing dan konfigurasi | `routes/web.php`, `bootstrap/app.php`, `config/filesystems.php` |
+| Antarmuka | `resources/views/auth/login.blade.php`, `resources/views/profile.blade.php`, `resources/views/components/admin/navigation.blade.php`, `resources/css/app.css` |
+| Pengujian | `tests/Feature/AdministratorAuthTest.php` baru, pembaruan `tests/Feature/AdminShellTest.php` dan `tests/Feature/ExampleTest.php` untuk dashboard berautentikasi |
+| Dokumentasi dan build | `docs/implementation-progress.md`, manifest dan aset hasil build di `public/build/` |
+
+### Pengujian dan hasil
+
+- `php vendor/bin/phpunit --do-not-cache-result` lulus dengan **22 test dan 140 assertion**. Suite autentikasi memverifikasi environment testing, driver SQLite, nama `:memory:` dan backing file kosong sebelum menjalankan migration pada setiap test. MySQL pengguna tidak menjadi target suite.
+- FT-01/02 mencakup tamu, route internal, GET/POST registrasi tertutup, endpoint storage tertutup, password salah, akun nonaktif saat login dan saat akses, throttling, pergantian session ID, logout, profil, email duplikat, password lama, konfirmasi password, batas byte multibyte, pemutusan session setelah perubahan password, provisioning interaktif dan penolakan noninteraktif.
+- Pengujian tahap 01 tetap lulus dengan penyesuaian kontrak dashboard yang kini memerlukan autentikasi. Helper Rupiah dan komponen tetap diuji.
+- `npm.cmd run build`, `php artisan view:cache`, formatter Pint pada file PHP terkait, serta `git diff --check` berhasil.
+- Smoke test HTTP dengan konfigurasi MySQL dev menghasilkan GET login 200, root tamu berakhir di login, form memuat CSRF, dan POST login tanpa token menghasilkan 419.
+- Git kini mengenali working tree project dan status awal bersih. Kondisi ini memperbarui temuan audit Git tahap 00.
+- Pengujian alur lengkap memakai SQLite terisolasi. Migration dan smoke HTTP diuji pada MySQL dev. UAT visual pada perangkat fisik dan uji login admin nyata belum dilakukan. Tidak ada operasi locking domain keuangan pada tahap ini.
+
+### Langkah penggunaan dan QA manual
+
+1. Jalankan `php artisan admin:create` di terminal interaktif project. Masukkan identitas serta password pilihan administrator. Command tidak menyediakan password default atau argumen password di command line.
+2. Buka `/login`, coba kredensial salah kemudian akun aktif. Setelah berhasil, dashboard tampil dan menu profil tersedia.
+3. Pada Profil dan password, ubah nama/email dengan password saat ini. Coba password salah dan email duplikat untuk memeriksa pesan validasi. Ganti password dengan konfirmasi yang cocok, lalu pastikan session perangkat lain diminta login kembali.
+4. Gunakan tombol Keluar, kemudian buka `/` dan `/profil` untuk memastikan diarahkan ke login.
+5. Migration dan build sudah dijalankan di workspace ini. Pada instalasi dev lain, review target database lalu jalankan `php artisan migrate` dan `npm ci && npm run build` sesuai kondisi lingkungan.
+
+Pembuatan akun pertama memerlukan input rahasia administrator melalui terminal. Ketentuan Q-01–10, baseline keuangan dan aturan produksi yang tertunda tetap tercatat pada audit sebelumnya. Modul audit domain dan keputusan pemulihan akses lanjut mengikuti tahap terkait.

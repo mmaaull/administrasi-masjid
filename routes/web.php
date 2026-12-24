@@ -1,6 +1,19 @@
 <?php
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Middleware\EnsureActiveAdministrator;
 use Illuminate\Support\Facades\Route;
 
-// This public GET renders a static shell before the session tables and admin login exist.
-Route::view('/', 'dashboard')->withoutMiddleware('web')->name('dashboard');
+Route::middleware('guest')->group(function () {
+    Route::view('/login', 'auth.login')->name('login');
+    Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:30,1')->name('login.store');
+});
+
+Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->group(function () {
+    Route::view('/', 'dashboard')->name('dashboard');
+    Route::view('/profil', 'profile')->name('profile.edit');
+    Route::patch('/profil', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
+    Route::put('/profil/password', [ProfileController::class, 'password'])->middleware('throttle:10,1')->name('profile.password');
+    Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
+});

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -12,20 +13,21 @@ use Tests\TestCase;
 
 class AdminShellTest extends TestCase
 {
-    public function test_dashboard_is_a_stateless_shell_with_only_working_links(): void
+    public function test_authenticated_dashboard_has_only_working_links(): void
     {
         $queries = [];
         DB::listen(function ($query) use (&$queries) {
             $queries[] = $query->sql;
         });
         $this->withoutVite();
+        $this->actingAs(new User(['name' => 'Admin test']));
+        auth()->user()->is_active = true;
 
         $response = $this->get(route('dashboard'));
         $response->assertOk()->assertSee('Saldo pembukuan')->assertSee('Saldo aktual terakhir')
             ->assertSee('Riwayat belum tersedia')->assertDontSee('Rp');
 
         $this->assertSame([], $queries);
-        $this->assertSame([], $response->headers->getCookies());
 
         $html = new DOMDocument;
         $html->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
@@ -36,7 +38,7 @@ class AdminShellTest extends TestCase
         $this->assertSame(1, $xpath->query('//*[@id="konten"]')->length);
         $this->assertGreaterThan(0, $xpath->query('//nav//*[@aria-current="page"]')->length);
         foreach ($xpath->query('//a/@href') as $href) {
-            $this->assertContains($href->nodeValue, [route('dashboard'), '#konten']);
+            $this->assertContains($href->nodeValue, [route('dashboard'), route('profile.edit'), '#konten']);
         }
         $this->assertSame(0, $xpath->query('//a[@aria-disabled="true"]')->length);
         $this->post('/')->assertMethodNotAllowed();

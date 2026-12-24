@@ -20,4 +20,9 @@
             </ul>
         </details>
     @endforeach
+    <a class="dashboard-link" href="{{ route('profile.edit') }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif>Profil dan password</a>
+    <form method="post" action="{{ route('logout') }}">
+        @csrf
+        <x-ui.button type="submit">Keluar</x-ui.button>
+    </form>
 </nav>
