@@ -1,0 +1,178 @@
+# Progres implementasi Administrasi Masjid
+
+## Tahap 00 — Audit project dan dokumentasi
+
+**Status: completed · 24 Desember 2026.** Aplikasi Laravel sudah tersedia dan koneksi aplikasi ke MySQL berhasil. Pada schema yang dipilih, akun aplikasi melihat **0 tabel**. Kode masih berupa kerangka Laravel. Dua pengujian contoh lulus pada SQLite dalam memori. Tahap 01–19 menunggu instruksi berikutnya.
+
+Dasar audit adalah `AGENTS.md`, BAB 1–8, file project, runtime CLI dan metadata database. Hasil kerja tahap ini adalah `docs/implementation-progress.md`. Audit menggunakan konfigurasi yang sudah ada, tanpa memasang paket, menjalankan migration atau seeder, atau mengubah data pengguna. BAB 1–7 tetap berstatus draft v0.1.
+
+### Inventaris teknis
+
+| Area | Bukti dan kondisi aktual | Implikasi |
+|---|---|---|
+| Struktur dan Git | Ada `artisan`, `app/`, `bootstrap/`, `config/`, `database/`, `resources/`, `routes/`, `tests/`, `vendor/` dan delapan dokumen sumber. README masih bawaan Laravel. Git 2.49.0 tersedia, tetapi `git status --short` gagal karena folder ini dan induknya tidak dikenali sebagai working tree. | Lanjutkan dari project ini. Riwayat commit, branch, diff dan status file terlacak belum dapat diverifikasi. Jika repository lama ada, minta lokasinya sebelum pekerjaan yang memerlukan Git. |
+| PHP dan Laravel | CLI dan Composer memakai PHP 8.2.12 dari XAMPP. Binary PHP Laragon 8.3.30 juga dapat dijalankan. `composer.json` mensyaratkan PHP ^8.2 dan Laravel ^12.0. Artisan melaporkan Laravel 12.78.0. | Basis yang teruji melalui CLI adalah Laravel 12/PHP 8.2. Versi PHP proses web belum diukur. Verifikasi runtime Laragon saat uji UI. |
+| Composer | Composer 2.9.5. Sebanyak 112 nama dan versi paket di `composer.lock` cocok dengan `vendor/composer/installed.json` (termasuk dev). Tinker 2.11.1, PHPUnit 11.5.58 dan Pint 1.30.7 tersedia. Validasi manifest serta platform lulus. | Tidak perlu bootstrap ulang. Skrip `composer setup` menjalankan pembuatan key dan migration paksa sehingga tidak sesuai untuk audit project ini. |
+| Presisi dan layanan | CLI memuat PDO MySQL, PDO SQLite dan BCMath. Ada `brick/math` 0.14.8 sebagai dependensi transitif. Belum ada Service Layer domain, cast nominal, transaksi atomik domain atau kalkulasi IDR. | Pada tahap 09 pilih dukungan desimal yang tersedia dan nyatakan dependensi langsung bila dipakai oleh aplikasi. Target NFR-011–016 dan NFR-019 masih perlu pembuktian. |
+| Frontend | Node 22.15.1 dan npm 11.21.3. `package.json` mendeklarasikan Vite ^7.0.7, Tailwind CSS dan plugin Vite Tailwind ^4.0.0, laravel-vite-plugin ^2.0.0, Axios dan concurrently. Konfigurasi Vite memuat entry CSS/JS. Lockfile frontend, `node_modules/`, hot file dan manifest build belum ditemukan. | Versi terpasang dan hasil build frontend belum terverifikasi. Saat tahap 01, selesaikan instalasi yang diperlukan dengan Node yang kompatibel, simpan lockfile, lalu uji build. |
+| UI dan route | `routes/web.php` menyajikan Blade `welcome` untuk GET/HEAD `/`. Bootstrap menyediakan GET/HEAD `/up`. Framework juga mendaftarkan GET/HEAD serta PUT `storage/{path}` untuk disk lokal. View memeriksa ketersediaan route login/register dan punya fallback saat aset belum dibangun. Belum ada layout admin, sidebar, komponen form atau dashboard. | `route:list` memuat empat entri. Penanganan file privat bawaan memakai signature. Otorisasi file keuangan per pengguna masih perlu dibuat saat fiturnya tersedia (NFR-003/024). |
+| Auth dan model | Satu model aplikasi, `App\Models\User`, memakai `Authenticatable`, cast password `hashed` dan atribut sensitif tersembunyi. Guard aktif `web` memakai session dan provider Eloquent. Belum ada starter kit auth terintegrasi, route login/logout/profil/register, middleware admin aktif, policy domain ataupun provisioning. | Tidak ada endpoint registrasi publik saat audit. FR-001–005 belum selesai. Seeder contoh membuat user dari factory dengan password contoh tetap. Gunakan provisioning administratif terpisah pada tahap 02. |
+| Paket fitur | Livewire, Flux, paket auth starter kit, Excel dan DomPDF tidak ditemukan di paket Composer terpasang. Alpine.js dan Chart.js tidak tercantum sebagai dependensi langsung frontend. | Pilih versi yang kompatibel pada tahap yang memerlukannya. Blade dan guard yang sudah ada dapat dipakai kembali. |
+| Konfigurasi efektif | Pada CLI aplikasi berjalan dalam mode lokal, debug aktif, key tersedia, locale `en`, zona aplikasi UTC. Session, cache, dan queue memakai database. Root disk lokal mengarah ke `storage/app/private`. | Siapkan UI Bahasa Indonesia dan format IDR. Tentukan konversi UTC/WIB di batas periode (NFR-007/021/022). Debug dan akses file privat perlu ditinjau sebelum produksi. |
+
+### Database, migration dan kesesuaian ERD
+
+| Pemeriksaan baca-saja | Hasil |
+|---|---|
+| Koneksi efektif Laravel | Driver `mysql`. `SELECT 1` berhasil. `DATABASE()` terisi dan cocok dengan database pada koneksi. Versi server 8.4.3, default engine InnoDB, collation database `utf8mb4_0900_ai_ci`. |
+| Zona waktu | Sesi MySQL memakai `SYSTEM` dengan offset +07:00 saat diperiksa. Aplikasi memakai UTC. Sebelum menyimpan waktu domain, sepakati konvensi penyimpanan dan uji baca/tulis serta batas periode WIB untuk DATETIME/TIMESTAMP. |
+| Schema MySQL | Katalog `information_schema.tables` pada `DATABASE()` menunjukkan 0 tabel yang terlihat. `php artisan migrate:status` keluar dengan kode 1 dan pesan `Migration table not found.` Koneksi berhasil, riwayat migration belum tersedia pada target ini. |
+| Tiga migration lokal | Migration users membuat `users`, `password_reset_tokens`, `sessions`. Migration cache membuat `cache`, `cache_locks`. Migration jobs membuat `jobs`, `job_batches`, `failed_jobs`. Ketiganya masih berupa file pada target MySQL yang diaudit. |
+| SQLite lokal dan pengujian | `database/database.sqlite` merupakan file terpisah. Pembacaan katalog secara read-only menemukan sembilan tabel bawaan termasuk `migrations`. PHPUnit dikonfigurasi memakai SQLite `:memory:`. Ketiganya adalah target berbeda. |
+| Dampak pada runtime | Session database membutuhkan `sessions` untuk request web, cache dan worker database membutuhkan tabelnya masing-masing. Hasil HTTP 200 dari pengujian dengan session array belum membuktikan halaman lokal dengan driver database dapat dilayani. |
+
+**Selisih terhadap BAB 5.** Dari 15 tabel inti, hanya `users` memiliki migration dan model di kode. Migration tersebut sudah membuat email unik, menggunakan panjang string default untuk nama dan belum menambahkan `is_active`. Tabel `users` sendiri belum terlihat di MySQL. Pada tahap 02/03, gunakan kembali migration bawaan, tinjau perbedaan panjang nama dengan usulan 100 karakter, dan koordinasikan satu migration tambahan untuk perubahan yang diperlukan.
+
+Empat belas tabel inti lainnya belum memiliki migration atau model: `transaction_categories`, `fund_accounts`, `payment_methods`, `cash_denominations`, `opening_balances`, `settings`, `transactions`, `weekly_reports`, `weekly_report_versions`, `weekly_report_items`, `cash_counts`, `bank_counts`, `bank_adjustments` dan `audit_logs`. Dua tabel opsional, `transaction_attachments` dan `legacy_reconciliations`, bergantung pada pilihan tahap 17.
+
+**Risiko migration.** Hindari deklarasi kedua untuk tabel bawaan, terutama `users`. Periksa kembali target, daftar tabel dan riwayat sesaat sebelum eksekusi karena kondisi dapat berubah. Uji FK historis, indeks, nominal `DECIMAL(18,2)`, satu final aktif dan locking pada MySQL uji terpisah. Konflik antara satu sumber dana per pengeluaran pada ERD dan jawaban split payment Q-07 harus diselesaikan sebelum mengunci skema transaksi.
+
+### Matriks FR dan status aplikasi
+
+Rentang di kolom pertama mencakup semua FR BAB 1. Status menilai alur yang bisa dipakai PJ Administrasi. Bukti pengujian BAB 6 di kolom terakhir adalah target verifikasi untuk tahap terkait.
+
+| FR | Fungsi dan status pada tahap 00 | UC / BR terkait | Tahap / target uji |
+|---|---|---|---|
+| FR-001–005 | Auth admin belum tersedia. Model dan guard dasar tersedia. | UC-01/02/25 | 02 · FT-01/02 |
+| FR-006–015 | Dashboard, grafik, saldo dan tanggal pemeriksaan belum tersedia. | UC-03 · BR-028–030/059 | 14 · FT-25 |
+| FR-016–022 | Pemasukan, koreksi, pembatalan dan total belum tersedia. | UC-04 · BR-007–017/031–034 | 06 · FT-03/05–07/19/22 |
+| FR-023–029 | Pengeluaran dan total belum tersedia. Sumber dana gabungan menunggu Q-07. | UC-05 · BR-007–017 | 07 · FT-04–07/19 |
+| FR-030–036 | Riwayat, filter dan unduhan belum tersedia. | UC-06 · BR-014–017/060 | 08, 15 · FT-08/17 |
+| FR-037–056 | Periode, input aktual, hitungan dan draft Jumat belum tersedia. | UC-07 · BR-001–006/018–046 | 05, 09–10 · UT-01–19 sesuai fitur, FT-09/10/24 |
+| FR-057–059 | Finalisasi, revisi dan kesinambungan saldo belum tersedia. | UC-07–09 · BR-004/005/035–040/047–055 | 09–11 · UT-08, FT-11–14/19 |
+| FR-060–064 | Riwayat selisih, grafik dan catatan belum tersedia. | UC-10 · BR-041–046 | 12 · FT-21 |
+| FR-065–069 | Laporan mingguan dan rekap kalender belum tersedia. | UC-11–13 · BR-056–059 | 13 · FT-16 |
+| FR-070–073 | Excel, PDF, cetak dan salin WhatsApp belum tersedia. | UC-14–17 · BR-060 | 15 · FT-17 |
+| FR-074–079 | CRUD dan penonaktifan master belum tersedia. | UC-18–20 · BR-008/011/034 | 04 · FT-15/23 |
+| FR-080–082 | Pengaturan masjid, saldo awal efektif dan cutoff belum tersedia. | UC-21 · BR-001–006/035–036 | 05 · UT-15/18, FT-16 |
+| FR-083–084 | Backup dan restore administratif belum tersedia. | UC-22/23 · NFR-018/024 | 16 · FT-18 |
+| FR-085–087 | Audit transaksi, versi laporan dan riwayat aktivitas belum tersedia. | UC-09/24 · BR-015/049–055 | 04, 06–08, 11 · FT-07/13/14/20 |
+| FR-088–092 | Bukti, impor transaksi/selisih, backup otomatis dan pengingat bersifat opsional. Belum dipilih atau dibangun. | BAB 1 §1.3 K dan BAB 7 T-03/04/08 | 17 · uji sesuai opsi terpilih |
+
+### Keputusan bisnis dan konflik dokumen
+
+BAB 7 §7.1 mencatat D-01–05 sebagai fakta/keputusan tentang pengguna, pemasukan dari peminjaman, laporan Jumat, pencatatan melalui website dan keluarnya Sheets API dari scope. D-06 merupakan verifikasi aritmetika contoh. D-07 adalah acuan teknologi, D-08–10 berstatus usulan pada BAB 7. Instruksi project yang berlaku mensyaratkan akses internal tanpa registrasi publik, audit dan perlindungan versi final.
+
+Di BAB 7 §7.2, kolom **“Jawaban final” sudah berisi teks**, sedangkan status tiap pertanyaan dan checklist §7.6 masih menunjukkan konfirmasi terbuka. Ringkasan berikut mempertahankan isi jawaban untuk ditinjau PJ. Audit ini tidak menetapkan persetujuan baru.
+
+| ID | Jawaban yang tercatat | Hal yang perlu dipastikan sebelum penggunaan resmi |
+|---|---|---|
+| Q-01 | Kelompok pecahan mencakup akumulasi seluruh cash tersimpan. | Sahkan cakupan pemeriksaan cash (FR-038–044, BR-018–021). |
+| Q-02 | Pecahan dibundel per sepuluh lembar per nominal. Uang luar adalah lembar yang belum masuk bundel. | Sahkan bahwa input kelompok hanya mencakup bundel dan sisa dihitung satu kali. |
+| Q-03 | Penyesuaian merujuk pada pengeluaran dan pemasukan rekening/QRIS. | Pada titik waktu mana mutasi sudah masuk saldo bank dan ledger? Tentukan arah dan alasan penyesuaian agar satu mutasi dihitung sekali (BR-022–030). |
+| Q-04 | Contoh infaq Jumat berasal dari Jumat sebelumnya, diakui Kamis dan dilaporkan Jumat berikutnya. | Sahkan aturan berulang, tanggal pengakuan per kelompok dan perlakuan transaksi yang terlambat dicatat (BR-006/031–034). |
+| Q-05 | Jawaban menyebut Kamis 23.59. | Apakah seluruh menit 23.59 WIB termasuk, dan kapan uang benar-benar diperiksa? Sahkan batas eksklusif serta prosedur bila waktu hitung berbeda (FR-037/082, UT-18). |
+| Q-06 | Peminjaman masuk infaq kegiatan. | BAB 5 mengusulkan IN-04 di `other_income`. Sahkan satu kelompok eksklusif dan perlakuan titipan/jaminan jika ada sebelum seeding master (BR-034). |
+| Q-07 | Pengeluaran dicatat satu per satu dan dapat dibayar sebagian cash, sebagian rekening. | ERD dan tahap 07 menyediakan satu akun sumber per transaksi. Sepakati rincian alokasi per sumber dan validasi jumlahnya terhadap total pengeluaran sebelum migration ledger. |
+| Q-08 | Mekanisme koreksi selisih ditunda sampai pengujian. | Setelah uji, putuskan apakah cukup mencatat alasan atau ada koreksi berotorisasi. Selisih tidak otomatis membuat transaksi (BR-041–046). |
+| Q-09 | Cash disetor ke rekening dan QRIS melalui pencairan. Biaya dan perlakuan dana belum cair menunggu pengujian. | Tetapkan saat pengakuan, perlakuan biaya dan dana belum cair, serta persetujuan fitur transfer. Penerimaan dan pencairan hanya boleh mengakui satu pemasukan (BR-016/017/028, FT-22). |
+| Q-10 | Simpan versi asli, buat draft revisi, finalisasi ulang kronologis dan tandai periode berikutnya. | Sahkan alur persetujuan dan penyampaian ulang sebelum mengaktifkan versi resmi (BR-047–055, FT-11–14). |
+
+T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 mencakup identitas, format laporan dan pemulihan akses. Untuk impor opsional, T-03/04 mencakup sumber yang tersedia dan verifikasi tanggal 23 Juli. T-06/08/09 meliputi hosting, retensi/lokasi backup dan kondisi pengukuran performa. Audit ini memeriksa runtime lokal untuk T-07. Nilai contoh BAB 6 hanya digunakan sebagai fixture pengujian.
+
+### Roadmap implementasi BAB 8
+
+| Tahap | Hasil yang dituju | Ketergantungan atau keputusan sebelum menyelesaikan tahap | Status |
+|---|---|---|---|
+| 00 | Audit project dan dokumentasi | Pemeriksaan sumber, runtime, koneksi dan baseline uji | completed |
+| 01 | Layout dan komponen admin responsif | 00, dependensi frontend dan build. Shell aman tanpa data internal. | completed |
+| 02 | Auth dan provisioning admin | 01, guard dan migration users bawaan, kebijakan akses awal T-10 | not started |
+| 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | not started |
+| 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | not started |
+| 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | not started |
+| 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | not started |
+| 07 | Pengeluaran | 06, Q-07 dan dukungan alokasi yang disepakati | not started |
+| 08 | Riwayat transaksi dan audit | 04/06/07, Q-09 khusus transfer | not started |
+| 09 | FinancialService dan ReconciliationService | 03/05–07 untuk query ledger. Rumus murni dapat diuji dengan fixture BAB 6. | not started |
+| 10 | Draft pemeriksaan Jumat | 04–07/09, konfigurasi periode dan pemisahan draft uji | not started |
+| 11 | Finalisasi, snapshot dan revisi | 08–10, baseline dan seluruh keputusan yang memengaruhi angka, terutama Q-04/05/08/10. Perlu uji concurrency MySQL. | not started |
+| 12 | Riwayat plus/minus | 11 untuk sumber versi final, 17 hanya jika legacy dipilih | not started |
+| 13 | Rekap mingguan, bulanan, tahunan | 05/09/11, batas kalender WIB dan identitas versi resmi | not started |
+| 14 | Dashboard keuangan | 01/08/09/12/13, jadwal dari konfigurasi | not started |
+| 15 | Unduhan riwayat, Excel/PDF, cetak, salin WhatsApp | 08/13, format T-05 dan paket kompatibel | not started |
+| 16 | Backup dan restore | 02/08, infrastruktur T-06/08 dan target restore terisolasi | not started |
+| 17 | Bukti, impor, backup otomatis dan pengingat opsional | Pilihan eksplisit pengguna dan modul terkait, T-03/04 untuk histori | not started |
+| 18 | QA, keamanan, performa, UAT | Modul inti dan opsi terpilih, MySQL uji, kondisi ukur T-09. Cakupan NFR-001–024, UT-01–19, FT-01–25 sesuai fitur. | not started |
+| 19 | Panduan deployment dan pemulihan | 16/18, persetujuan keputusan produksi, UAT, hosting dan backup teruji | not started |
+
+### Verifikasi yang dijalankan
+
+| Perintah atau metode | Hasil observasi |
+|---|---|
+| Inventaris file, pembacaan AGENTS dan BAB 1–8, pemeriksaan manifests/lock/vendor dan source | Dokumen dan project ditemukan. Selisih terhadap FR, BR, UC dan ERD tercatat di atas. |
+| `git status --short`, `git --version` | Git terpasang. Status keluar dengan kode 1 karena metadata working tree tidak ditemukan. |
+| `php -v`, `php artisan --version`, `composer --version`, `node -v`, `npm.cmd -v`, `php -m` | Versi dan dukungan ekstensi pada tabel inventaris. |
+| `composer validate --no-check-publish`, `composer check-platform-reqs` | Keduanya lulus pada PHP CLI aktif. |
+| `php artisan route:list --json` | Empat entri route sesuai inventaris. |
+| Bootstrap Laravel, `SELECT 1`, versi server, metadata schema dan waktu sesi, `php artisan migrate:status` | Database aplikasi terpilih dan dapat dijangkau. Ketiadaan tabel migration tercatat terpisah dari keberhasilan koneksi. |
+| Pemeriksaan target testing sebelum PHPUnit | Dengan konfigurasi testing, driver SQLite, nama database `:memory:`, dan `PRAGMA database_list` mengonfirmasi tanpa backing file. Session/cache memakai array dan queue sync. Tidak ada konfigurasi MySQL integrasi khusus dalam project yang diaudit. |
+| `php vendor/bin/phpunit --do-not-cache-result` dalam lingkungan testing tersebut | **2 test, 2 assertion, lulus** pada PHP 8.2.12. Test unit memeriksa boolean dan test fitur memeriksa HTTP 200 pada `/`. |
+
+Build frontend belum dijalankan karena dependensi lokal belum terpasang. Belum ada implementasi/test aplikasi untuk UT-01–19 atau FT-01–25. Uji locking MySQL, UAT, performa, backup/restore dan verifikasi browser tetap menjadi pekerjaan tahap terkait.
+
+### Rekomendasi dan QA manual
+
+1. Untuk memverifikasi audit, jalankan kembali versi CLI, validasi Composer, `php artisan route:list` dan `php artisan migrate:status` dari root project. Sebelum hasil berubah, pesan tabel migration belum ditemukan merupakan hasil yang sesuai dengan inventaris MySQL. Pemeriksaan metadata cukup untuk QA tahap 00.
+2. Saat tahap 01 diminta, gunakan Blade/Vite/Tailwind yang telah dikonfigurasi, verifikasi build dan render shell. Untuk pengujian UI lokal, perhitungkan driver session database dan review kebutuhan tabel infrastruktur pada target dev yang terverifikasi.
+3. Menjelang tahap 02–03, pastikan lokasi working tree lama bila tersedia, siapkan target MySQL pengujian tersendiri, lalu tinjau migration bawaan dan tambahan. Jangan memakai seeder contoh untuk provisioning admin.
+4. Prioritaskan konfirmasi Q-07 sebelum mengunci struktur transaksi dan Q-04/05 serta T-02 sebelum menetapkan periode dan baseline. Catat pula keputusan Q-03/06/09 agar penerimaan dan penyesuaian dihitung tepat sekali. Shell UI dapat direncanakan terpisah dari keputusan ini.
+5. Sebelum finalisasi resmi, selaraskan status keputusan Q-01–10 dengan persetujuan PJ, perbarui BAB terdampak setelah persetujuan, dan verifikasi fixture serta riwayat versi pada database uji. Tidak ada migration atau instalasi yang perlu dijalankan untuk menutup tahap 00.
+
+## Tahap 01 — Fondasi UI/UX dan layout
+
+**Status: completed · 24 Desember 2026.** Dashboard dapat dibuka di `/` pada konfigurasi lokal yang diaudit. Build aset, pengujian Laravel, dan pemeriksaan browser selesai. Tahap 02–19 berstatus `not started`.
+
+### Cakupan dan keputusan implementasi
+
+| Kebutuhan | Hasil tahap ini |
+|---|---|
+| BAB 1 §1.5, BAB 3 §3.1, UC-03 dan fondasi FR-006–015 | Layout Blade menyediakan sidebar desktop, topbar, penanda halaman aktif, navigasi seluler dan tautan lompat ke konten. Dashboard menampilkan ruang untuk saldo pembukuan, saldo aktual terakhir, dan transaksi terbaru. Ketiganya menampilkan keadaan belum tersedia. FR dashboard berbasis data dilanjutkan di tahap 14. |
+| NFR-006/007/008/020 | UI menggunakan Bahasa Indonesia, kelompok navigasi native yang dapat dibuka lewat keyboard, indikator fokus, satu kolom kartu pada HP dan dua kolom pada tablet/desktop. Dashboard merupakan satu-satunya tautan halaman. Pemasukan, pengeluaran, riwayat, pemeriksaan Jumat, selisih, tiga rekap, master data, pengaturan, backup dan aktivitas ditampilkan sebagai item nonaktif. |
+| Komponen formulir dan umpan balik | Input mengaitkan label dan pesan validasi melalui ID serta menerima atribut HTML/Blade. Tersedia tombol, pesan kesalahan, flash sukses/gagal, tabel dengan caption, pagination berdasarkan URL paginator, empty state dan loading state yang dapat diumumkan pembaca layar. Layout membaca flash hanya pada request yang memiliki session. |
+| NFR-021/022, BR-028–030/059 | Helper presentasi `App\Support\Rupiah::format()` menerima string desimal, mengelompokkan ribuan, menampilkan dua angka pecahan dan mempertahankan tanda secara eksak hingga batas DECIMAL(18,2). Tanggal topbar menggunakan locale Indonesia dan zona Asia/Jakarta. Waktu topbar menunjukkan tanggal hari ini. Belum ada pemeriksaan saldo aktual yang ditampilkan. |
+| Kerahasiaan sebelum tahap 02 | Route publik GET/HEAD bernama `dashboard` menyajikan view statis tanpa middleware group session web. Route ini tidak memuat model, nominal, laporan, identitas pengguna atau flash privat. Uji request mendapati nol query dan nol cookie. GET/HEAD ini khusus shell statis. Pada tahap 02, kembalikan group web dan lindungi dashboard dengan otorisasi sebelum menghubungkan informasi internal. |
+| Keputusan bisnis dan stack | Tahap ini menggunakan Blade, Tailwind dan elemen HTML native. Livewire/Flux belum dibutuhkan oleh shell statis. Dependensi frontend berasal dari `package.json` yang sudah ada. Tidak ada migration, seeder, pengubahan konfigurasi database, atau keputusan baru untuk Q-01–10. |
+
+### File yang dibuat atau diubah
+
+| Lokasi | Perubahan |
+|---|---|
+| `routes/web.php` | Diubah untuk menyajikan shell statis melalui GET/HEAD di root. View welcome bawaan tetap tersedia sebagai file. |
+| `resources/views/dashboard.blade.php` | View baru untuk ringkasan saldo dan keadaan kosong transaksi. |
+| `resources/views/components/admin/` | Tiga file Blade baru: `layout.blade.php`, `brand.blade.php`, `navigation.blade.php`. |
+| `resources/views/components/ui/` | Sembilan file Blade baru: `button.blade.php`, `empty-state.blade.php`, `error.blade.php`, `flash.blade.php`, `icon.blade.php`, `input.blade.php`, `loading.blade.php`, `pagination.blade.php`, `table.blade.php`. |
+| `resources/css/app.css` | Ditambahkan gaya layout, kartu, tabel, komponen, fokus, breakpoint dan preferensi reduced motion. |
+| `app/Support/Rupiah.php` | Helper format Rupiah berbasis string untuk presentasi. |
+| `tests/Feature/AdminShellTest.php`, `tests/Unit/RupiahTest.php` | Pengujian baru untuk route, navigasi, komponen dan format IDR. |
+| `package-lock.json` | Lockfile frontend baru. Instalasi lokal menghasilkan `node_modules/`. Build menghasilkan `public/build/manifest.json` dan bundel CSS/JS pada `public/build/assets/`. |
+| `docs/implementation-progress.md` | Status roadmap diperbarui dan entri tahap 01 ditambahkan. Matriks tahap 00 menyajikan kondisi saat audit awal. |
+
+### Pemeriksaan dan hasil
+
+| Perintah/pemeriksaan | Hasil akhir |
+|---|---|
+| `npm.cmd install --no-audit --no-fund --fetch-retries=0`, `npm.cmd ls --depth=0` | Instalasi berhasil dengan Node 22.15.1/npm 11.21.3. Vite 7.3.8, Tailwind dan plugin Tailwind 4.3.5, laravel-vite-plugin 2.1.0. |
+| `npm.cmd run build`, `php artisan view:cache` | Build produksi berhasil dan template Blade berhasil dikompilasi. |
+| `php artisan route:list --json` dan request HTTP ke server PHP lokal | Empat entri route. GET `/` mengembalikan HTTP 200 pada konfigurasi lokal asli. POST ke root ditolak (405) dalam feature test. |
+| `php vendor/bin/phpunit --do-not-cache-result` | **11 test, 39 assertion lulus.** Sebelum suite, bootstrap memverifikasi koneksi testing SQLite `:memory:` tanpa backing file serta session/cache array. Uji mencakup regresi halaman awal, tujuan tautan, data/kuki pada shell, pesan validasi, escaping flash, loading, pagination berfilter, tanda dan presisi Rupiah. |
+| `php vendor/bin/pint --test routes/web.php app/Support/Rupiah.php tests/Unit/RupiahTest.php tests/Feature/AdminShellTest.php` | Lulus setelah urutan import di file feature test dirapikan. |
+| Chrome headless lokal | 1440×900: sidebar desktop, dua kolom. 768×1024: menu seluler, dua kolom. 360×800 dan 320×640: menu seluler, satu kolom. Pada seluruh ukuran, CSS/JS termuat dan lebar halaman sesuai viewport konten. Tombol Spasi membuka serta menutup navigasi seluler. |
+
+### QA manual dan batas verifikasi
+
+1. Dari root project, jalankan `php artisan serve` dan buka `/`. Untuk checkout baru, siapkan aset dengan `npm ci` dan `npm run build`. Build sudah tersedia pada workspace ini.
+2. Pada desktop, gunakan Tab untuk mencapai tautan lompat ke konten. Buka kelompok Laporan dan Sistem. Hanya Dashboard yang dapat diikuti sebagai tautan halaman.
+3. Pada lebar 360 piksel, gunakan Tab lalu Spasi untuk membuka dan menutup Menu navigasi. Periksa kedua kartu bertumpuk, teks terbaca, nominal kosong dilabeli, serta halaman tidak perlu digeser mendatar.
+4. Pengujian responsif dilakukan pada Chrome lokal. UAT pada perangkat fisik dan browser lain belum dilakukan. Folder project masih belum dikenali sebagai working tree Git sehingga diff terhadap riwayat commit tidak tersedia. Keduanya tidak menghalangi verifikasi shell tahap ini.
+
+Login, provisioning admin, perubahan schema dan koneksi ke data keuangan menunggu instruksi tahap terkait.
