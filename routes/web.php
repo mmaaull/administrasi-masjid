@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAdministrator;
+use App\Livewire\ExpenseManager;
 use App\Livewire\IncomeManager;
 use App\Livewire\MasterData;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,7 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
     Route::get('/master/{kind}', MasterData::class)->whereIn('kind', ['kategori', 'akun', 'metode', 'pecahan'])->name('master.index');
     Route::get('/pemasukan', IncomeManager::class)->name('income.index');
+    Route::get('/pengeluaran', ExpenseManager::class)->name('expense.index');
     Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');
     Route::post('/pengaturan/identitas', [MosqueSettingsController::class, 'identity'])->name('settings.identity');
     Route::post('/pengaturan/saldo-awal', [MosqueSettingsController::class, 'baseline'])->name('settings.baseline');

@@ -1,6 +1,6 @@
 @php
     $groups = [
-        'Keuangan' => ['Pengeluaran', 'Riwayat Transaksi'],
+        'Keuangan' => ['Riwayat Transaksi'],
         'Perhitungan' => ['Perhitungan Jumat', 'Riwayat Plus/Minus'],
         'Laporan' => ['Rekap Mingguan', 'Rekap Bulanan', 'Rekap Tahunan'],
         'Sistem' => ['Backup', 'Riwayat Aktivitas'],
@@ -11,6 +11,7 @@
         <x-ui.icon name="grid" /> Dashboard
     </a>
     <a class="dashboard-link" href="{{ route('income.index') }}" @if(request()->routeIs('income.*')) aria-current="page" @endif>Pemasukan</a>
+    <a class="dashboard-link" href="{{ route('expense.index') }}" @if(request()->routeIs('expense.*')) aria-current="page" @endif>Pengeluaran</a>
     @foreach ($groups as $group => $items)
         <details class="menu-group" @if($loop->first || $group === 'Perhitungan') open @endif>
             <summary>{{ $group }} <x-ui.icon name="chevron" /></summary>

@@ -7,7 +7,6 @@ use App\Models\PaymentMethod;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Services\TransactionService;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -145,39 +144,12 @@ class IncomeManager extends Component
         abort_unless(Auth::check() && Auth::user()->is_active, 403);
     }
 
-    public function render()
+    public function render(TransactionService $service)
     {
         $this->checkAccess();
-        $query = Transaction::query()->where('type', 'income');
-        if ($this->search !== '') {
-            $needle = addcslashes(trim($this->search), '%_\\');
-            $query->where(fn ($q) => $q->where('title', 'like', '%'.$needle.'%')
-                ->orWhere('transaction_code', 'like', '%'.$needle.'%'));
-        }
-        if (in_array($this->statusFilter, ['active', 'cancelled'], true)) {
-            $query->where('status', $this->statusFilter);
-        }
-        if (ctype_digit($this->categoryFilter) && $this->categoryFilter !== '') {
-            $query->where('category_id', (int) $this->categoryFilter);
-        }
-        foreach (['from' => '>=', 'until' => '<'] as $field => $operator) {
-            $date = $this->{$field};
-            if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date)) {
-                try {
-                    $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta');
-                    if ($day && $day->format('Y-m-d') === $date) {
-                        $boundary = $field === 'until' ? $day->addDay() : $day;
-                        $query->where('transaction_at', $operator, $boundary->utc()->format('Y-m-d H:i:s'));
-                    }
-                } catch (\Throwable) {
-                    // An incomplete filter is ignored while the user types.
-                }
-            }
-        }
-        $total = '0.00';
-        foreach ((clone $query)->where('status', 'active')->select('amount')->cursor() as $transaction) {
-            $total = bcadd($total, $transaction->amount, 2);
-        }
+        $query = $service->filteredQuery('income', ['search' => $this->search, 'from' => $this->from,
+            'until' => $this->until, 'category' => $this->categoryFilter, 'status' => $this->statusFilter]);
+        $total = $service->activeTotal($query);
         $rows = $query->with(['category', 'destinationAccount', 'paymentMethod'])
             ->orderByDesc('transaction_at')->orderByDesc('id')->paginate(10);
         $categories = TransactionCategory::query()->where('type', 'income')->orderBy('name')->get();
