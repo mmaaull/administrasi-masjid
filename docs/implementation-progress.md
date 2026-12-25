@@ -268,3 +268,30 @@ Dibuat `database/migrations/2026_12_25_000001_create_financial_domain_tables.php
 Periksa `php artisan migrate:status` pada database aplikasi. Migration Tahap 03 akan tampil Pending sampai target dev diverifikasi aman dan perubahan schema direview untuk penerapan. Untuk schema uji terpisah, kelima migration harus tampil Ran. Periksa nama master tanpa nilai saldo, cutoff atau nomor rekening. Jalankan `php artisan db:seed --class=FinancialMasterSeeder` hanya pada target yang telah dipilih dan ditinjau.
 
 Q-07 membutuhkan keputusan tentang rincian alokasi kas/rekening per pengeluaran. Q-06/09 memengaruhi klasifikasi peminjaman dan QRIS, sedangkan Q-04/05 memengaruhi pengakuan waktu dan periode. Tahap selanjutnya yang bergantung pada keputusan tersebut perlu memakai status provisional sampai disetujui.
+
+## Lanjutan Tahap 03 — Alokasi pengeluaran
+
+**Status: completed untuk fondasi skema pada 25 Desember 2026.** Pengguna meminta Tahap 03 diteruskan dengan rancangan rekomendasi sementara. Keputusan operasional Q-01–10 pada BAB 7 tetap memerlukan penyelarasan sebelum laporan resmi diaktifkan.
+
+### Rancangan sementara dan dampaknya
+
+Satu pengeluaran tetap satu baris pada `transactions` (FR-023–029, UC-05, BR-012/013/016). Tabel baru `expense_allocations` menyimpan satu baris per sumber dana dengan `transaction_id`, `fund_account_id` dan nominal `DECIMAL(18,2)`. FK historis memakai RESTRICT, pasangan transaksi/akun unik, dan MySQL CHECK menolak nominal tidak positif. `transactions.source_account_id` tetap tersedia untuk kompatibilitas transaksi satu sumber yang lebih lama. Untuk pembayaran gabungan, kolom tersebut kosong dan rincian ada pada tabel alokasi. Service Tahap 07 harus menetapkan tepat satu representasi per pengeluaran, menolak campuran keduanya dan memastikan jumlah alokasi tepat sama dengan `transactions.amount` dalam satu database transaction. Ledger total harus membaca nominal transaksi satu kali. Saat ini belum ada route atau aksi yang membuat transaksi keuangan.
+
+`weekly_report_items.source_allocations_snapshot` ditambahkan sebagai JSON nullable agar rincian per sumber dapat disalin ketika laporan difinalisasi. Baris snapshot lama tetap dapat dibaca melalui `source_account_name`. Penulisan dan perlindungan versi final sampai child rows menjadi pekerjaan Tahap 11. Struktur tambahan ini adalah penyesuaian ERD BAB 5 terhadap jawaban Q-07 yang tercatat di BAB 7; BAB 1–7 belum diubah statusnya.
+
+Seeder master kini menambah kategori IN-04 Peminjaman Masjid dengan `report_group=activity` sesuai jawaban tertulis Q-06, tetapi `is_active=false`. IN-03 Infaq QRIS juga dibuat nonaktif karena waktu pengakuan dan pencairan pada Q-09 masih belum lengkap. Keduanya tidak dapat dipilih untuk transaksi baru sebelum aturan terkait disetujui dan alur transaksinya mengaktifkannya. Seeder mempertahankan baris existing bila kode yang sama sudah ada dan tidak mengubah mapping historis secara diam-diam. Metode pembayaran QRIS tetap master metode, terpisah dari kategori laporan.
+
+### File dan verifikasi
+
+- Dibuat `database/migrations/2026_12_25_000002_add_expense_allocations.php`, `app/Models/ExpenseAllocation.php`, dan `database/factories/ExpenseAllocationFactory.php`.
+- Diubah `app/Models/Transaction.php`, `app/Models/FundAccount.php`, `app/Models/WeeklyReportItem.php`, `database/seeders/FinancialMasterSeeder.php`, `tests/Feature/FinancialSchemaTest.php`, dan dokumen ini.
+- Pra-migrasi, database aplikasi diperiksa sebagai MySQL environment lokal, dengan 15 tabel domain dan users kosong. `migrate --pretend` pada database MySQL uji memperlihatkan CREATE tabel, FK, unique, ALTER snapshot dan CHECK. Migration kemudian lulus pada MySQL uji dan pada database aplikasi lokal. Tidak ada akun, saldo atau transaksi yang dibuat pada database aplikasi.
+- PHPUnit memakai SQLite `:memory:` terisolasi dan lulus **29 test, 193 assertion**. Tambahan test menguji tabel/relasi alokasi, unique akun per transaksi, serta mapping dan status kategori master.
+- Pada MySQL uji terpisah, transaksi sintetis dengan alokasi 60.00 dan 40.00 menghasilkan 100.00 menggunakan BCMath. Unique akun, FK dan CHECK nominal negatif ditolak. Insert uji di-rollback. Seeder berulang tetap menghasilkan 6 kategori, 2 akun, 3 metode, 3 kelompok pecahan.
+- Pint lulus pada file PHP yang diubah. Tidak ada aset frontend atau dependensi baru, sehingga build aset tidak diperlukan pada lanjutan ini.
+
+### Pemeriksaan manual dan batas tahap
+
+Jalankan `php artisan migrate:status` untuk memastikan migration `2026_12_25_000002_add_expense_allocations` berstatus Ran pada target lokal. Periksa `expense_allocations` memiliki FK ke transaksi dan akun, serta `weekly_report_items` memiliki JSON snapshot nullable. Pada master data, IN-03 dan IN-04 harus tetap nonaktif. Ketika Tahap 07 dimulai, uji pengeluaran satu akun dan dua akun, penolakan jumlah alokasi yang kurang/lebih, pembatalan, perubahan akun dan audit. Pada Tahap 11, uji bahwa snapshot alokasi versi final tetap utuh setelah koreksi transaksi.
+
+Rincian biaya QRIS dan dana belum cair (Q-09), definisi operasional split payment jika ada lebih dari dua sumber, serta cutoff dan baseline (Q-04/05/T-02) masih membutuhkan keputusan untuk pemakaian resmi. Rancangan alokasi saat ini mendukung beberapa sumber dana tanpa menambah total pengeluaran.

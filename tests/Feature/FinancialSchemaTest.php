@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashCount;
 use App\Models\CashDenomination;
+use App\Models\ExpenseAllocation;
 use App\Models\FundAccount;
 use App\Models\PaymentMethod;
 use App\Models\Transaction;
@@ -38,6 +39,7 @@ class FinancialSchemaTest extends TestCase
             'users', 'transaction_categories', 'fund_accounts', 'payment_methods', 'transactions',
             'opening_balances', 'cash_denominations', 'weekly_reports', 'weekly_report_versions',
             'weekly_report_items', 'cash_counts', 'bank_counts', 'bank_adjustments', 'settings', 'audit_logs',
+            'expense_allocations',
         ] as $table) {
             $this->assertTrue(Schema::hasTable($table), $table);
         }
@@ -66,7 +68,10 @@ class FinancialSchemaTest extends TestCase
         $this->assertSame($counts, [
             TransactionCategory::count(), FundAccount::count(), PaymentMethod::count(), CashDenomination::count(),
         ]);
-        $this->assertSame([4, 2, 3, 3], $counts);
+        $this->assertSame([6, 2, 3, 3], $counts);
+        $this->assertFalse(TransactionCategory::where('code', 'IN-03')->firstOrFail()->is_active);
+        $this->assertFalse(TransactionCategory::where('code', 'IN-04')->firstOrFail()->is_active);
+        $this->assertSame('activity', TransactionCategory::where('code', 'IN-04')->firstOrFail()->report_group);
         $this->assertSame(0, User::count());
         $this->assertSame(0, Transaction::count());
         $this->assertSame(0, WeeklyReport::count());
@@ -93,6 +98,27 @@ class FinancialSchemaTest extends TestCase
         $transaction = Transaction::factory()->create();
         $this->expectException(QueryException::class);
         $transaction->category->delete();
+    }
+
+    public function test_expense_allocation_relations_and_snapshot_are_available(): void
+    {
+        $allocation = ExpenseAllocation::factory()->create();
+        $this->assertSame('100.00', $allocation->amount);
+        $this->assertSame($allocation->transaction_id, $allocation->transaction->id);
+        $this->assertSame($allocation->fund_account_id, $allocation->fundAccount->id);
+        $this->assertCount(1, $allocation->transaction->expenseAllocations);
+        $this->assertCount(1, $allocation->fundAccount->expenseAllocations);
+        $this->assertTrue(Schema::hasColumn('weekly_report_items', 'source_allocations_snapshot'));
+    }
+
+    public function test_expense_allocation_rejects_duplicate_account(): void
+    {
+        $allocation = ExpenseAllocation::factory()->create();
+        $this->expectException(QueryException::class);
+        ExpenseAllocation::factory()->create([
+            'transaction_id' => $allocation->transaction_id,
+            'fund_account_id' => $allocation->fund_account_id,
+        ]);
     }
 
     public function test_period_service_prevents_overlap_and_accepts_touching_boundaries(): void

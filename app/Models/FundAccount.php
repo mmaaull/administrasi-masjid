@@ -30,4 +30,9 @@ class FundAccount extends Model
     {
         return $this->hasMany(BankCount::class);
     }
+
+    public function expenseAllocations()
+    {
+        return $this->hasMany(ExpenseAllocation::class);
+    }
 }

@@ -47,4 +47,9 @@ class Transaction extends Model
     {
         return $this->hasMany(WeeklyReportItem::class);
     }
+
+    public function expenseAllocations()
+    {
+        return $this->hasMany(ExpenseAllocation::class);
+    }
 }

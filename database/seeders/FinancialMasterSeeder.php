@@ -15,6 +15,8 @@ class FinancialMasterSeeder extends Seeder
         foreach ([
             ['code' => 'IN-01', 'name' => 'Infaq Jumat', 'type' => 'income', 'report_group' => 'friday'],
             ['code' => 'IN-02', 'name' => 'Infaq Kegiatan', 'type' => 'income', 'report_group' => 'activity'],
+            ['code' => 'IN-03', 'name' => 'Infaq QRIS', 'type' => 'income', 'report_group' => 'qris', 'is_active' => false],
+            ['code' => 'IN-04', 'name' => 'Peminjaman Masjid', 'type' => 'income', 'report_group' => 'activity', 'is_active' => false],
             ['code' => 'EX-01', 'name' => 'Listrik', 'type' => 'expense', 'report_group' => 'expense'],
             ['code' => 'EX-02', 'name' => 'Kebersihan', 'type' => 'expense', 'report_group' => 'expense'],
         ] as $category) {

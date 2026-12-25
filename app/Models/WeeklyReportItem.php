@@ -16,6 +16,7 @@ class WeeklyReportItem extends Model
         return [
             'transaction_at' => 'immutable_datetime',
             'amount' => 'decimal:2',
+            'source_allocations_snapshot' => 'array',
         ];
     }
 
