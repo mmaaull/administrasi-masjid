@@ -87,7 +87,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 00 | Audit project dan dokumentasi | Pemeriksaan sumber, runtime, koneksi dan baseline uji | completed |
 | 01 | Layout dan komponen admin responsif | 00, dependensi frontend dan build. Shell aman tanpa data internal. | completed |
 | 02 | Auth dan provisioning admin | 01, guard dan migration users bawaan, kebijakan akses awal T-10 | completed |
-| 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | not started |
+| 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | completed |
 | 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | not started |
 | 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | not started |
 | 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | not started |
@@ -234,3 +234,37 @@ Tidak diperlukan paket baru atau perubahan versi stack. Build aset dilakukan kem
 5. Migration dan build sudah dijalankan di workspace ini. Pada instalasi dev lain, review target database lalu jalankan `php artisan migrate` dan `npm ci && npm run build` sesuai kondisi lingkungan.
 
 Pembuatan akun pertama memerlukan input rahasia administrator melalui terminal. Ketentuan Q-01–10, baseline keuangan dan aturan produksi yang tertunda tetap tercatat pada audit sebelumnya. Modul audit domain dan keputusan pemulihan akses lanjut mengikuti tahap terkait.
+
+## Tahap 03 — Migration, model, factory dan seeder
+
+**Status: completed pada 25 Desember 2026 untuk fondasi skema; pemakaian ledger resmi tetap menunggu keputusan Q-03/04/05/06/07/09.** Pemeriksaan awal menemukan Tahap 03 belum diimplementasikan. Tahap 00–02 telah selesai dan tidak ada perubahan pengguna yang terlihat pada `git status --short`.
+
+### Implementasi
+
+- Satu migration tambahan `database/migrations/2026_12_25_000001_create_financial_domain_tables.php` membuat 14 tabel domain di samping `users` yang telah dipakai Tahap 02. Urutan creation mengikuti FK BAB 5. Semua FK historis memakai RESTRICT, nominal memakai DECIMAL(18,2), dan status/jenis yang sudah jelas memakai enum. Field hasil draft nullable.
+- MySQL memakai generated nullable column `active_final_report_id` dengan unique index `weekly_report_versions_one_final`. Nilai hanya terisi untuk status final sehingga banyak draft/superseded dapat disimpan. Operasi finalisasi nanti harus mengunci parent dan mengesahkan pergantian versi secara atomik. Proteksi ini diuji pada MySQL uji.
+- Tambahan CHECK MySQL melindungi nominal transaksi positif, penyesuaian bank positif, cash count tidak negatif dan urutan batas dalam satu periode. Validasi tipe/kategori/akun lintas tabel dan kelengkapan snapshot final tetap menjadi tugas service tahap berikutnya.
+- `WeeklyReportPeriodService` menyimpan batas periode eksplisit dan menolak overlap. Pada MySQL, service mengambil advisory lock untuk menyerialkan pembuatan periode, lalu memeriksa overlap dalam transaction. Penentuan cutoff WIB dan perubahan periode yang sudah dipakai masih menunggu Tahap 05 serta Q-05.
+- Empat belas model domain dan relasi dasar dibuat, termasuk relasi User. Cast uang memakai `decimal:2` tanpa float, waktu memakai immutable date/datetime, flag boolean dan JSON array. Model dan factory belum dipakai oleh route publik.
+- Empat belas factory menyediakan data sintetis untuk pengujian. `FinancialMasterSeeder` idempotent menambah empat kategori yang mapping-nya jelas, dua akun tanpa nomor rekening, tiga metode dan tiga kelompok pecahan. Tidak ada akun admin, saldo awal, cutoff, transaksi riil atau rekening QRIS yang di-seed. Kategori QRIS serta peminjaman ditunda karena pemetaan/pencairannya masih terbuka.
+- Tabel `transactions` saat ini menerima income/expense dan satu source/destination account sesuai jenis. Transfer dan split payment belum diaktifkan. Satu sumber dana untuk pengeluaran adalah skema **provisional** sampai Q-07 ditetapkan. Sebelum Tahap 07 atau penggunaan produksi, tentukan alokasi satu pengeluaran ke kas dan rekening lalu tambah struktur yang disepakati. Jangan mencatat pembayaran gabungan seolah satu sumber.
+- `users.name` masih VARCHAR(255) dari migration bawaan yang sudah diterapkan pada Tahap 02. Validasi UI membatasi 100 karakter. Penyempitan database ditunda agar tidak mengubah kolom yang mungkin berisi data tanpa review.
+
+### File
+
+Dibuat `database/migrations/2026_12_25_000001_create_financial_domain_tables.php`, 14 file `app/Models/` untuk tabel domain, 14 file `database/factories/`, `database/seeders/FinancialMasterSeeder.php`, `app/Services/WeeklyReportPeriodService.php` dan `tests/Feature/FinancialSchemaTest.php`. Diubah `app/Models/User.php` serta dokumen ini. Tidak ada perubahan frontend, dependensi Composer/npm atau aset.
+
+### Database dan hasil verifikasi
+
+- MySQL dev pada konfigurasi aplikasi diperiksa read-only. Empat migration Tahap 02 berstatus Ran. Migration Tahap 03 **Pending pada database aplikasi** dan tidak dijalankan di sana.
+- MySQL lokal awalnya tidak berjalan; layanan Laragon yang sudah ada berhasil dinyalakan. Schema baru `administrasi_masjid_stage03_test` dibuat setelah diverifikasi belum ada, terpisah dari database aplikasi. Kelima migration berhasil dijalankan hanya di schema uji.
+- Query metadata MySQL uji memastikan 21 kolom DECIMAL seluruhnya (18,2). Pengujian dalam transaction yang di-rollback membuktikan unique final aktif menolak final kedua dan CHECK menolak periode dengan akhir lebih awal. Pengujian berikutnya membuktikan seeder kedua tidak menggandakan 4 kategori, 2 akun, 3 metode dan 3 kelompok pecahan serta service menolak overlap tetapi menerima batas yang saling bersentuhan.
+- PHPUnit memakai SQLite `:memory:` terverifikasi, tanpa backing file. **27 test dan 180 assertion lulus**, termasuk test Tahap 01–02, relasi, seeder idempotent, unique child, RESTRICT master yang direferensikan, serta service overlap. SQLite tidak digunakan sebagai bukti constraint/generated column khusus MySQL.
+- Laravel Pint pada file terkait lulus. `git diff --check` tidak melaporkan whitespace error. Belum ada uji race finalisasi karena Tahap 11 belum dibangun.
+- Database uji MySQL terpisah masih tersedia untuk integrasi tahap berikutnya. Ia hanya berisi schema migrasi dan data master sintetis. Tidak ada data finansial pengguna disalin.
+
+### Verifikasi manual dan keputusan berikutnya
+
+Periksa `php artisan migrate:status` pada database aplikasi. Migration Tahap 03 akan tampil Pending sampai target dev diverifikasi aman dan perubahan schema direview untuk penerapan. Untuk schema uji terpisah, kelima migration harus tampil Ran. Periksa nama master tanpa nilai saldo, cutoff atau nomor rekening. Jalankan `php artisan db:seed --class=FinancialMasterSeeder` hanya pada target yang telah dipilih dan ditinjau.
+
+Q-07 membutuhkan keputusan tentang rincian alokasi kas/rekening per pengeluaran. Q-06/09 memengaruhi klasifikasi peminjaman dan QRIS, sedangkan Q-04/05 memengaruhi pengakuan waktu dan periode. Tahap selanjutnya yang bergantung pada keputusan tersebut perlu memakai status provisional sampai disetujui.
