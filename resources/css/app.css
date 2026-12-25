@@ -8,6 +8,11 @@
 .form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .ui-button.secondary { background: #e4f0e8; color: #185a46; }
 .data-table button { color: #185a46; text-decoration: underline; cursor: pointer; padding: .25rem; }
+.history-detail { display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); gap: .45rem 1rem; margin-block: 1rem; }
+.history-detail dt { color: #536761; font-weight: 600; }
+.history-detail dd { overflow-wrap: anywhere; }
+.audit-values { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; padding: 1rem; border: 1px solid #dce5df; border-radius: .5rem; background: #f4f7f3; }
+@media (max-width: 40rem) { .history-detail { grid-template-columns: 1fr; gap: .2rem; } .history-detail dd { margin-bottom: .55rem; } }
 
 .auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 1.25rem; background: #f5f7f4; color: #19352e; font-family: "Segoe UI", sans-serif; }
 .auth-card { width: 100%; max-width: 28rem; padding: clamp(1.25rem, 4vw, 2.5rem); background: white; border: 1px solid #dce5df; border-radius: 1rem; }

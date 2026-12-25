@@ -92,7 +92,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | blocked/partial: pengaturan aman tersedia, konfigurasi resmi menunggu keputusan |
 | 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | blocked/partial: CRUD kategori jelas tersedia; QRIS/peminjaman menunggu keputusan |
 | 07 | Pengeluaran | 06, Q-07 dan dukungan alokasi yang disepakati | blocked/partial: CRUD dan alokasi eksplisit tersedia; kebijakan split produksi menunggu konfirmasi |
-| 08 | Riwayat transaksi dan audit | 04/06/07, Q-09 khusus transfer | not started |
+| 08 | Riwayat transaksi dan audit | 04/06/07, Q-09 khusus transfer | blocked/partial: riwayat dan audit baca saja tersedia; transfer dan audit laporan menunggu tahap terkait |
 | 09 | FinancialService dan ReconciliationService | 03/05–07 untuk query ledger. Rumus murni dapat diuji dengan fixture BAB 6. | not started |
 | 10 | Draft pemeriksaan Jumat | 04–07/09, konfigurasi periode dan pemisahan draft uji | not started |
 | 11 | Finalisasi, snapshot dan revisi | 08–10, baseline dan seluruh keputusan yang memengaruhi angka, terutama Q-04/05/08/10. Perlu uji concurrency MySQL. | not started |
@@ -364,3 +364,22 @@ File dibuat: `app/Livewire/ExpenseManager.php`, `resources/views/livewire/expens
 - Pint, `npm.cmd run build`, `php artisan view:cache`, `php artisan route:list --path=pengeluaran` dan `git diff --check` berhasil. Tidak ada migrasi lokal yang perlu dijalankan untuk tahap ini.
 
 QA manual: masuk sebagai admin aktif; catat pengeluaran sintetis satu sumber, lalu pengeluaran dua sumber dengan jumlah tepat. Uji jumlah alokasi berbeda 0,01, sumber yang sama dua kali, dan akun nonaktif. Buka detail, edit nominal/alokasi dengan alasan, lalu batalkan dan pastikan total aktif berkurang sedangkan detail tetap ada. Periksa tampilan pada HP/laptop secara manual. Sebelum data produksi dipakai, tetapkan kebijakan Q-07 dan cutoff/baseline resmi yang masih tertunda.
+
+## Tahap 08 — Riwayat transaksi dan audit log
+
+**Status: blocked/partial pada 25 Desember 2026.** FR-030–035, FR-085/087, UC-06/24, BR-014–016 dan NFR-017 tersedia untuk transaksi dan master yang sudah diimplementasikan. Halaman audit siap membaca entitas laporan, tetapi penulisan audit perubahan laporan (FR-086) mengikuti tahap laporan. Transfer internal belum diaktifkan karena Q-09 belum menyelesaikan pengakuan QRIS/biaya/pencairan; BR-017 dan UT-16 tidak diaktifkan. FR-036 unduhan riwayat tetap Tahap 15.
+
+### Implementasi
+
+- `/riwayat-transaksi` menampilkan pemasukan dan pengeluaran dalam satu tabel dengan pencarian judul/kode, filter jenis, kategori, rentang tanggal WIB, akun sumber/tujuan termasuk `expense_allocations`, status aktif/batal, pagination, detail dan tautan edit hanya untuk transaksi aktif. Tautan edit membuka form pemasukan/pengeluaran yang tepat. Total masuk dan keluar aktif dihitung terpisah memakai `bcadd` atas nominal desimal, sesuai filter; transaksi batal tidak masuk total. Tidak ditampilkan saldo aktual atau saldo tulis fiktif.
+- `/riwayat-aktivitas` adalah Livewire baca saja. Filter aksi, entitas, pelaku dan tanggal WIB; daftar dan detail menampilkan waktu, aktor, nilai sebelum/sesudah serta alasan. Nilai terstruktur dengan kunci password, token, secret, kredensial, API key, authorization atau nomor rekening disamarkan saat ditampilkan. Label aksi/entitas diterjemahkan ke Bahasa Indonesia. Tidak ada route audit untuk edit/hapus.
+- Pemeriksaan kode menunjukkan `TransactionService` dan `MasterDataService` menyimpan data domain dan audit dalam satu database transaction. Audit transaksi dan master dibuktikan oleh test tahap sebelumnya; `AuditLog` tetap tidak membuka mass assignment. Riwayat transaksi menggunakan filter tanggal WIB bersama dengan daftar pemasukan/pengeluaran sehingga hasilnya konsisten. Route dan aksi Livewire memeriksa administrator aktif.
+
+### File, verifikasi dan batas
+
+File baru: `app/Livewire/TransactionHistory.php`, `app/Livewire/AuditHistory.php`, `app/Support/WibDateFilter.php`, `app/Support/AuditRedactor.php`, `app/Support/AuditLabels.php`, `resources/views/livewire/transaction-history.blade.php`, `resources/views/livewire/audit-history.blade.php`, `tests/Feature/HistoryAndAuditTest.php`. File diubah: `app/Services/TransactionService.php`, `app/Models/AuditLog.php`, `app/Livewire/IncomeManager.php`, `app/Livewire/ExpenseManager.php`, `routes/web.php`, `resources/views/components/admin/navigation.blade.php`, `resources/css/app.css`, `tests/Feature/AdminShellTest.php`, dan dokumen ini.
+
+- `php vendor/bin/phpunit --do-not-cache-result` lulus **50 test, 446 assertion** pada SQLite `:memory:` terverifikasi. Test baru membuktikan FT-07/08/20/23 dan UT-17 yang relevan: total terpisah, transaksi batal, filter tanggal/kategori/jenis/akun alokasi, master nonaktif tetap terbaca, pagination, tautan edit, filter audit, redaksi nilai sensitif, tidak ada route mutasi audit, dan akses tamu ditolak. Test transaksi/master sebelumnya tetap lulus.
+- Pint, `npm.cmd run build`, `php artisan view:cache`, `php artisan route:list --path=riwayat`, `php artisan migrate:status` dan `git diff --check` berhasil. Seluruh migration prasyarat berstatus Ran. Tidak ada migration, seeder, dependency baru, atau perubahan data MySQL aplikasi. Tidak ada operasi locking/constraint MySQL baru pada tahap baca saja ini; test integrasi MySQL tahap sebelumnya tetap menjadi bukti untuk constraint transaksi/alokasi, bukan untuk UI riwayat.
+
+QA manual: login sebagai administrator aktif, buka kedua halaman riwayat pada laptop dan HP. Buat data sintetis di database uji untuk pemasukan, pengeluaran satu sumber dan gabungan, lalu batal salah satunya; cek filter akun, waktu WIB, total aktif, detail dan tautan edit. Buka audit sebelum/sesudah dan alasan. Pastikan tidak ada tombol hapus/edit audit serta tidak ada menu transfer aktif. Keputusan Q-09 dan audit penulisan laporan akan ditinjau pada tahap masing-masing.

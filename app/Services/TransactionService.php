@@ -9,6 +9,7 @@ use App\Models\PaymentMethod;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Models\WeeklyReport;
+use App\Support\WibDateFilter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -56,9 +57,12 @@ class TransactionService
         }
     }
 
-    public function filteredQuery(string $type, array $filters): Builder
+    public function filteredQuery(?string $type, array $filters): Builder
     {
-        $query = Transaction::query()->where('type', $type);
+        $query = Transaction::query()->whereIn('type', ['income', 'expense']);
+        if (in_array($type, ['income', 'expense'], true)) {
+            $query->where('type', $type);
+        }
         $search = trim($filters['search'] ?? '');
         if ($search !== '') {
             $needle = addcslashes($search, '%_\\');
@@ -71,19 +75,14 @@ class TransactionService
         if (ctype_digit((string) ($filters['category'] ?? '')) && (string) $filters['category'] !== '') {
             $query->where('category_id', (int) $filters['category']);
         }
-        foreach (['from' => '>=', 'until' => '<'] as $field => $operator) {
-            $date = $filters[$field] ?? '';
-            if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date)) {
-                try {
-                    $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta');
-                    if ($day && $day->format('Y-m-d') === $date) {
-                        $boundary = $field === 'until' ? $day->addDay() : $day;
-                        $query->where('transaction_at', $operator, $boundary->utc()->format('Y-m-d H:i:s'));
-                    }
-                } catch (\Throwable) {
-                    // An incomplete filter is ignored while the user types.
-                }
-            }
+        WibDateFilter::apply($query, 'transaction_at', $filters['from'] ?? '', $filters['until'] ?? '');
+        if (ctype_digit((string) ($filters['account'] ?? '')) && (string) $filters['account'] !== '') {
+            $accountId = (int) $filters['account'];
+            $query->where(function (Builder $builder) use ($accountId) {
+                $builder->where('source_account_id', $accountId)
+                    ->orWhere('destination_account_id', $accountId)
+                    ->orWhereHas('expenseAllocations', fn (Builder $allocations) => $allocations->where('fund_account_id', $accountId));
+            });
         }
 
         return $query;

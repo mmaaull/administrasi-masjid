@@ -43,6 +43,10 @@ class IncomeManager extends Component
     public function mount(): void
     {
         $this->resetForm();
+        $edit = request()->query('edit');
+        if (is_string($edit) && $edit !== '' && ctype_digit($edit)) {
+            $this->edit((int) $edit);
+        }
     }
 
     public function updatedSearch(): void
