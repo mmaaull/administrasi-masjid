@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ProtectsReportChild;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class BankCount extends Model
 {
     use HasFactory;
+    use ProtectsReportChild;
 
     protected function casts(): array
     {

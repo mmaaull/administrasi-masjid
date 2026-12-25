@@ -6,6 +6,7 @@ use App\Models\CashDenomination;
 use App\Models\FundAccount;
 use App\Models\WeeklyReportVersion;
 use App\Services\FridayDraftService;
+use App\Services\WeeklyReportService;
 use DomainException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +21,9 @@ class FridayDraft extends Component
 
     #[Locked]
     public ?int $versionId = null;
+
+    #[Locked]
+    public ?int $inspectionId = null;
 
     public array $form = [];
 
@@ -80,6 +84,13 @@ class FridayDraft extends Component
         ];
         $this->refreshPreview();
         $this->resetValidation();
+    }
+
+    public function inspect(int $id): void
+    {
+        $this->checkAccess();
+        WeeklyReportVersion::query()->findOrFail($id);
+        $this->inspectionId = $id;
     }
 
     public function addBank(): void
@@ -152,7 +163,10 @@ class FridayDraft extends Component
 
     public function render()
     {
+        $inspection = $this->inspectionId ? app(WeeklyReportService::class)->review($this->inspectionId) : null;
+
         return view('livewire.friday-draft', [
+            'inspection' => $inspection,
             'groups' => CashDenomination::query()->orderBy('sort_order')->get(),
             'accounts' => FundAccount::query()->where('type', 'bank')->orderBy('name')->get(),
             'reports' => WeeklyReportVersion::query()->with('report')

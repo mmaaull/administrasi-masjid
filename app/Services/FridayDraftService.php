@@ -186,7 +186,7 @@ class FridayDraftService
             'banks' => ['required', 'array', 'max:20'],
             'banks.*.fund_account_id' => ['required', 'integer', 'distinct', 'exists:fund_accounts,id'],
             'banks.*.recorded_balance' => ['nullable', 'regex:/\A(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?\z/'],
-            'banks.*.adjustments' => ['required', 'array', 'max:30'],
+            'banks.*.adjustments' => ['present', 'array', 'max:30'],
             'banks.*.adjustments.*.type' => ['required', 'in:addition,deduction'],
             'banks.*.adjustments.*.amount' => ['required', 'regex:/\A(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?\z/'],
             'banks.*.adjustments.*.description' => ['required', 'string', 'max:1000'],

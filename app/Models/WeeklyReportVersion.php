@@ -2,12 +2,33 @@
 
 namespace App\Models;
 
+use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class WeeklyReportVersion extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $version) {
+            if (! in_array($version->getOriginal('status'), ['final', 'superseded'], true)) {
+                return;
+            }
+            $dirty = array_keys($version->getDirty());
+            if ($version->getOriginal('status') === 'final' && $version->status === 'superseded'
+                && array_diff($dirty, ['status', 'updated_at']) === []) {
+                return;
+            }
+            throw new DomainException('Isi versi final atau digantikan tidak dapat diubah.');
+        });
+        static::deleting(function (self $version) {
+            if (in_array($version->status, ['final', 'superseded'], true)) {
+                throw new DomainException('Versi final atau digantikan tidak dapat dihapus.');
+            }
+        });
+    }
 
     protected function casts(): array
     {

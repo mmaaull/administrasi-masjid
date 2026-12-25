@@ -66,7 +66,45 @@
         @else <p>Isi tanggal Jumat, cutoff, dan saldo dasar efektif untuk melihat pembukuan. Klik Perbarui preview setelah mengubah input.</p> @endif
     </section>
     <section class="ledger-panel page-section" aria-labelledby="friday-list-title"><h2 id="friday-list-title">Daftar versi laporan</h2><div class="table-scroll"><table class="data-table"><thead><tr><th>Tanggal Jumat</th><th>Versi</th><th>Status</th><th>Waktu pemeriksaan</th><th>Aksi</th></tr></thead><tbody>
-        @forelse ($reports as $reportVersion)<tr><td>{{ $reportVersion->report->report_date->format('d-m-Y') }}</td><td>{{ $reportVersion->version_number }}</td><td>{{ $reportVersion->status === 'draft' ? 'Draft uji' : ($reportVersion->status === 'final' ? 'Final historis' : 'Digantikan') }}</td><td>{{ $reportVersion->counted_at?->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') ?? 'Belum diisi' }}{{ $reportVersion->counted_at ? ' WIB' : '' }}</td><td>@if ($reportVersion->status === 'draft') <button type="button" class="ui-button secondary" wire:click="open({{ $reportVersion->id }})">Buka draft</button> @else <span aria-label="Versi baca saja">Baca saja</span> @endif</td></tr>
+        @forelse ($reports as $reportVersion)<tr><td>{{ $reportVersion->report->report_date->format('d-m-Y') }}</td><td>{{ $reportVersion->version_number }}</td><td>{{ $reportVersion->status === 'draft' ? 'Draft uji' : ($reportVersion->status === 'final' ? 'Final berlaku' : 'Digantikan') }}{{ $reportVersion->report->needs_revision && $reportVersion->status === 'final' ? ' · Perlu revisi' : '' }}</td><td>{{ $reportVersion->counted_at?->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') ?? 'Belum diisi' }}{{ $reportVersion->counted_at ? ' WIB' : '' }}</td><td><button type="button" class="ui-button secondary" wire:click="inspect({{ $reportVersion->id }})">Tinjau</button> @if ($reportVersion->status === 'draft') <button type="button" class="ui-button secondary" wire:click="open({{ $reportVersion->id }})">Buka draft</button> @endif</td></tr>
         @empty <tr><td colspan="5" class="empty-state">Belum ada versi laporan Jumat.</td></tr> @endforelse
     </tbody></table></div>{{ $reports->links() }}</section>
+    @if ($inspection)
+        @php $saved = $inspection['version']; @endphp
+        <section class="balance-card page-section" aria-labelledby="report-inspection-title">
+            <h2 id="report-inspection-title">Tinjau versi {{ $saved->version_number }} · {{ $saved->report->report_date->format('d-m-Y') }}</h2>
+            <p>Status: {{ $saved->status === 'draft' ? 'draft uji' : ($saved->status === 'final' ? 'final berlaku' : 'digantikan') }}{{ $saved->report->needs_revision && $saved->status === 'final' ? ' · perlu revisi' : '' }}. Angka tersimpan dan pembukuan hidup ditampilkan terpisah. Hasil pemeriksaan aktual historis tidak dihitung ulang dari koreksi transaksi.</p>
+            <p>Waktu pemeriksaan: {{ $saved->counted_at?->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') ?? 'Belum diisi' }}{{ $saved->counted_at ? ' WIB' : '' }}. Alasan revisi: {{ $saved->revision_reason ?: 'Belum ada' }}.</p>
+            @if ($inspection['missing'])
+                <div class="flash is-error" role="status"><strong>Review belum lengkap:</strong><ul>@foreach ($inspection['missing'] as $message)<li>{{ $message }}</li>@endforeach</ul></div>
+            @endif
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Komponen</th><th>Versi tersimpan</th><th>Pembukuan hidup sekarang</th></tr></thead><tbody>
+                @foreach (['opening_book_balance' => 'Saldo tulis awal', 'total_income' => 'Pemasukan', 'total_expense' => 'Pengeluaran', 'closing_book_balance' => 'Saldo tulis akhir'] as $field => $label)
+                    <tr><th scope="row">{{ $label }}</th><td>{{ $saved->{$field} !== null ? \App\Support\Rupiah::format($saved->{$field}) : 'Belum tersedia' }}</td><td>{{ $inspection['book'] ? \App\Support\Rupiah::format($inspection['book'][$field]) : 'Belum tersedia' }}</td></tr>
+                @endforeach
+                <tr><th scope="row">Saldo aktual saat diperiksa</th><td>{{ $saved->actual_balance !== null ? \App\Support\Rupiah::format($saved->actual_balance) : 'Belum tersedia' }}</td><td>Snapshot pemeriksaan, bukan saldo live</td></tr>
+                <tr><th scope="row">Selisih</th><td>{{ $saved->difference !== null ? \App\Support\Rupiah::format($saved->difference) : 'Belum tersedia' }}</td><td>{{ $inspection['live_difference'] !== null ? \App\Support\Rupiah::format($inspection['live_difference']) : 'Belum tersedia' }} (simulasi dengan aktual historis)</td></tr>
+            </tbody></table></div>
+            <h3>Pemeriksaan cash tersimpan</h3>
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Kelompok saat dicatat</th><th>Pecahan</th><th>Nominal</th></tr></thead><tbody>
+                @forelse ($saved->cashCounts as $count)
+                    <tr><td>{{ $count->denomination_name }}</td><td>{{ implode(', ', $count->denominations_snapshot ?? []) }}</td><td>{{ \App\Support\Rupiah::format($count->amount) }}</td></tr>
+                @empty <tr><td colspan="3" class="empty-state">Belum ada pemeriksaan cash tersimpan.</td></tr> @endforelse
+                <tr><th scope="row">Uang luar</th><td>Di luar kelompok</td><td>{{ $saved->outside_cash !== null ? \App\Support\Rupiah::format($saved->outside_cash) : 'Belum diisi' }}</td></tr>
+            </tbody></table></div>
+            <h3>Rekening dan penyesuaian tersimpan</h3>
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Rekening saat dicatat</th><th>Saldo diperiksa</th><th>Penyesuaian</th><th>Saldo disesuaikan</th></tr></thead><tbody>
+                @forelse ($saved->bankCounts as $count)
+                    <tr><td>{{ $count->account_name }}</td><td>{{ $count->recorded_balance !== null ? \App\Support\Rupiah::format($count->recorded_balance) : 'Belum diisi' }}</td><td><ul>@forelse ($count->adjustments as $adjustment)<li>{{ $adjustment->type === 'addition' ? '+' : '−' }}{{ \App\Support\Rupiah::format($adjustment->amount) }} · {{ $adjustment->description }}</li>@empty <li>Tidak ada</li> @endforelse</ul></td><td>{{ $count->adjusted_balance !== null ? \App\Support\Rupiah::format($count->adjusted_balance) : 'Belum tersedia' }}</td></tr>
+                @empty <tr><td colspan="4" class="empty-state">Belum ada pemeriksaan rekening tersimpan.</td></tr> @endforelse
+            </tbody></table></div>
+            <h3>Rincian transaksi tersimpan</h3>
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Waktu WIB</th><th>Jenis</th><th>Kategori</th><th>Judul</th><th>Nominal</th></tr></thead><tbody>
+                @forelse ($saved->items as $item)
+                    <tr><td>{{ $item->transaction_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') }}</td><td>{{ $item->transaction_type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</td><td>{{ $item->category_name ?: '—' }}</td><td>{{ $item->title }}</td><td>{{ $item->transaction_type === 'income' ? '+' : '−' }}{{ \App\Support\Rupiah::format($item->amount) }}</td></tr>
+                @empty <tr><td colspan="5" class="empty-state">Versi ini belum memiliki rincian transaksi tersimpan.</td></tr> @endforelse
+            </tbody></table></div>
+            <p>Rincian pembukuan hidup: {{ count($inspection['ledger_rows']) }} transaksi aktif dalam periode. Koreksi sumber dilakukan dari <a href="{{ route('transactions.history') }}">riwayat transaksi</a>. Finalisasi dan pembuatan draft revisi menunggu keputusan bisnis.</p>
+        </section>
+    @endif
 </div>

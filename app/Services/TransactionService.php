@@ -107,7 +107,7 @@ class TransactionService
         $code = $id ? null : 'IN-'.strtoupper(str_replace('-', '', $data['token']));
 
         try {
-            return DB::transaction(function () use ($data, $actorId, $id, $utc, $code) {
+            return app(LedgerReportLock::class)->run(function () use ($data, $actorId, $id, $utc, $code) {
                 if ($code && $existing = Transaction::query()->where('transaction_code', $code)->first()) {
                     if (! $this->sameSubmission($existing, $data, $utc, $actorId)) {
                         throw ValidationException::withMessages(['token' => 'Token formulir sudah digunakan.']);
@@ -179,7 +179,7 @@ class TransactionService
     {
         Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:500']])->validate();
 
-        return DB::transaction(function () use ($id, $reason, $actorId, $type) {
+        return app(LedgerReportLock::class)->run(function () use ($id, $reason, $actorId, $type) {
             $transaction = Transaction::query()->lockForUpdate()->findOrFail($id);
             if ($transaction->type !== $type || $transaction->status !== 'active') {
                 throw ValidationException::withMessages(['status' => 'Transaksi ini sudah batal atau jenisnya tidak sesuai.']);
@@ -230,7 +230,7 @@ class TransactionService
         $code = $id ? null : 'EX-'.strtoupper(str_replace('-', '', $data['token']));
 
         try {
-            return DB::transaction(function () use ($data, $actorId, $id, $utc, $code, $split, $allocations) {
+            return app(LedgerReportLock::class)->run(function () use ($data, $actorId, $id, $utc, $code, $split, $allocations) {
                 if ($code && $existing = Transaction::query()->where('transaction_code', $code)->first()) {
                     if (! $this->sameExpenseSubmission($existing, $data, $utc, $actorId)) {
                         throw ValidationException::withMessages(['token' => 'Token formulir sudah digunakan.']);
