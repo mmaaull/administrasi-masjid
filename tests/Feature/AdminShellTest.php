@@ -39,7 +39,7 @@ class AdminShellTest extends TestCase
         $this->assertGreaterThan(0, $xpath->query('//nav//*[@aria-current="page"]')->length);
         foreach ($xpath->query('//a/@href') as $href) {
             $this->assertContains($href->nodeValue, [
-                route('dashboard'), route('profile.edit'), '#konten',
+                route('dashboard'), route('profile.edit'), route('settings.index'), '#konten',
                 ...array_map(fn ($kind) => route('master.index', $kind), ['kategori', 'akun', 'metode', 'pecahan']),
             ]);
         }

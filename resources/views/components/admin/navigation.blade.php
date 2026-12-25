@@ -3,7 +3,7 @@
         'Keuangan' => ['Pemasukan', 'Pengeluaran', 'Riwayat Transaksi'],
         'Perhitungan' => ['Perhitungan Jumat', 'Riwayat Plus/Minus'],
         'Laporan' => ['Rekap Mingguan', 'Rekap Bulanan', 'Rekap Tahunan'],
-        'Sistem' => ['Pengaturan', 'Backup', 'Riwayat Aktivitas'],
+        'Sistem' => ['Backup', 'Riwayat Aktivitas'],
     ];
 @endphp
 <nav class="navigation" aria-label="Menu utama">
@@ -25,6 +25,7 @@
             <li><a href="{{ route('master.index', $key) }}" @if(request()->routeIs('master.index') && request()->route('kind') === $key) aria-current="page" @endif>{{ $label }}</a></li>
         @endforeach
     </ul></details>
+    <a class="dashboard-link" href="{{ route('settings.index') }}" @if(request()->routeIs('settings.*')) aria-current="page" @endif>Pengaturan masjid</a>
     <a class="dashboard-link" href="{{ route('profile.edit') }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif>Profil dan password</a>
     <form method="post" action="{{ route('logout') }}">
         @csrf

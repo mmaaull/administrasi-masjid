@@ -64,6 +64,7 @@ class MasterDataTest extends TestCase
         Transaction::factory()->create(['category_id' => $category->id]);
         Livewire::test(MasterData::class, ['kind' => 'kategori'])
             ->call('edit', $category->id)
+            ->set('form.reason', 'Perubahan klasifikasi sintetis')
             ->set('form.report_group', 'friday')
             ->call('save')->assertHasErrors('form.type');
         $this->assertSame('other_income', $category->fresh()->report_group);
@@ -73,6 +74,7 @@ class MasterDataTest extends TestCase
     {
         $category = TransactionCategory::where('code', 'IN-03')->firstOrFail();
         Livewire::test(MasterData::class, ['kind' => 'kategori'])
+            ->set('statusReason', 'Uji kategori belum disetujui')
             ->call('toggle', $category->id)->assertHasErrors('status');
         $this->assertFalse($category->fresh()->is_active);
     }
@@ -101,6 +103,7 @@ class MasterDataTest extends TestCase
 
         $method = PaymentMethod::where('name', 'Cash')->firstOrFail();
         Livewire::test(MasterData::class, ['kind' => 'metode'])
+            ->set('statusReason', 'Pengujian penonaktifan')
             ->call('toggle', $method->id)->assertHasNoErrors();
         $this->assertFalse($method->fresh()->is_active);
         $this->assertSame('status_changed', AuditLog::where('auditable_type', PaymentMethod::class)->firstOrFail()->action);

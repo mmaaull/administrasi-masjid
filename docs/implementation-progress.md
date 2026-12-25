@@ -88,8 +88,8 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 01 | Layout dan komponen admin responsif | 00, dependensi frontend dan build. Shell aman tanpa data internal. | completed |
 | 02 | Auth dan provisioning admin | 01, guard dan migration users bawaan, kebijakan akses awal T-10 | completed |
 | 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | completed |
-| 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | not started |
-| 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | not started |
+| 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | completed untuk CRUD; kategori provisional tetap nonaktif |
+| 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | blocked/partial: pengaturan aman tersedia, konfigurasi resmi menunggu keputusan |
 | 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | not started |
 | 07 | Pengeluaran | 06, Q-07 dan dukungan alokasi yang disepakati | not started |
 | 08 | Riwayat transaksi dan audit | 04/06/07, Q-09 khusus transfer | not started |
@@ -295,3 +295,31 @@ Seeder master kini menambah kategori IN-04 Peminjaman Masjid dengan `report_grou
 Jalankan `php artisan migrate:status` untuk memastikan migration `2026_12_25_000002_add_expense_allocations` berstatus Ran pada target lokal. Periksa `expense_allocations` memiliki FK ke transaksi dan akun, serta `weekly_report_items` memiliki JSON snapshot nullable. Pada master data, IN-03 dan IN-04 harus tetap nonaktif. Ketika Tahap 07 dimulai, uji pengeluaran satu akun dan dua akun, penolakan jumlah alokasi yang kurang/lebih, pembatalan, perubahan akun dan audit. Pada Tahap 11, uji bahwa snapshot alokasi versi final tetap utuh setelah koreksi transaksi.
 
 Rincian biaya QRIS dan dana belum cair (Q-09), definisi operasional split payment jika ada lebih dari dua sumber, serta cutoff dan baseline (Q-04/05/T-02) masih membutuhkan keputusan untuk pemakaian resmi. Rancangan alokasi saat ini mendukung beberapa sumber dana tanpa menambah total pengeluaran.
+
+## Tahap 04 — Master data (catatan verifikasi susulan)
+
+**Status: completed untuk CRUD master pada 25 Desember 2026.** Implementasi yang sudah ada pada commit `8e20728` menyediakan Livewire kategori, akun dana, metode pembayaran, dan kelompok pecahan; pencarian, filter, pagination, aktif/nonaktif, validasi, masker nomor rekening, serta audit atomik. Kategori QRIS/peminjaman tetap nonaktif karena Q-06/09. Pada verifikasi susulan, form edit dan ubah status ditambah kolom alasan agar audit perubahan mencatat alasan pengguna. File susulan: `resources/views/livewire/master-data.blade.php`, `tests/Feature/MasterDataTest.php`. Pengujian master tergabung dalam suite akhir di bawah. Penggunaan kategori provisional untuk transaksi resmi masih diblokir.
+
+## Tahap 05 — Pengaturan masjid, saldo awal dan periode
+
+**Status: blocked/partial pada 25 Desember 2026.** FR-080–082 dan UC-21 tersedia untuk data identitas, satu saldo awal efektif, dan *usulan* jam batas Jumat WIB. BR-001–003/006/035–036 diterapkan sebagai generator periode `[start,end)` dan satu baseline; BR-004/005 serta laporan resmi menunggu tahap laporan dan keputusan bisnis. Tidak ada saldo awal atau cutoff produksi yang di-seed/diaktifkan.
+
+### Implementasi dan batas keputusan
+
+- Halaman `/pengaturan` memuat nama/alamat masjid, nominal saldo awal dengan maksimal dua digit pecahan, waktu efektif WIB, serta jam batas Jumat yang jelas diberi status usulan. Input divalidasi di server. Tanggal WIB dikonversi menjadi UTC untuk penyimpanan DATETIME sesuai konvensi aplikasi.
+- `MosqueSettingsService` menyimpan identitas, usulan cutoff, dan maksimal satu baris `opening_balances` dalam transaksi database dengan audit sebelum/sesudah. Baseline memakai advisory lock MySQL untuk mencegah pembuatan ganda. Perubahan saldo awal dan usulan cutoff diblokir setelah ada transaksi atau laporan agar histori tidak bergeser diam-diam. Tidak ada input saldo mingguan berulang.
+- `PeriodService` menghasilkan periode Jumat tunggal atau rentang Jumat, termasuk lintas bulan/tahun. Batasnya eksklusif di akhir dan inklusif di awal setelah konversi WIB ke UTC. `readyForOfficialReports()` tetap false selama `period_cutoff_time` dan `opening_balance_approved` belum ditetapkan melalui keputusan terpisah; form saat ini hanya menulis `proposed_friday_boundary`.
+- Q-04 tentang pengakuan infaq setelah pemeriksaan Jumat, Q-05 tentang jam cutoff, dan T-02 tentang nilai/waktu efektif saldo dasar masih belum disetujui. Nilai contoh BAB 6 bukan data produksi. Konfigurasi resmi dan agregasi/finalisasi laporan harus tetap terblokir hingga keputusan tertulis tersedia. Halaman laporan resmi belum dibuat pada tahap ini.
+
+### File dan verifikasi
+
+| Area | File |
+|---|---|
+| Service | `app/Services/MosqueSettingsService.php`, `app/Services/PeriodService.php` |
+| HTTP dan UI | `app/Http/Controllers/MosqueSettingsController.php`, `resources/views/settings/index.blade.php`, `routes/web.php`, `resources/views/components/admin/navigation.blade.php` |
+| Test | `tests/Feature/MosqueSettingsTest.php`, `tests/Feature/AdminShellTest.php` |
+| Dokumentasi | `docs/implementation-progress.md` |
+
+Tidak ada migration atau seeder baru. Pengujian memakai SQLite `:memory:` yang diverifikasi sebelum migration test, sehingga database MySQL aplikasi tidak menjadi target. `php vendor/bin/phpunit --do-not-cache-result` lulus **37 test, 278 assertion**, termasuk validasi waktu dan batas eksklusif periode. `npm.cmd run build`, `php artisan view:cache`, `php artisan route:list --path=pengaturan`, Pint, dan `git diff --check` berhasil. Locking baseline MySQL belum diuji pada race terisolasi; jangan mengklaim jaminan race lintas operasi transaksi sampai integrasi tahap transaksi selesai.
+
+QA manual: masuk sebagai administrator aktif; isi identitas dan periksa pesan sukses; isi saldo awal desimal serta waktu WIB lalu muat ulang halaman; uji nominal lebih dari dua desimal dan waktu tidak valid; simpan jam usulan Jumat dan pastikan labelnya belum resmi. Pada database uji saja, buat transaksi sintetis lalu pastikan perubahan baseline/cutoff ditolak. Tidak ada perintah migration yang perlu dijalankan untuk tahap ini.

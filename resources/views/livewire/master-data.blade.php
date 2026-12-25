@@ -24,12 +24,16 @@
                 <x-ui.input name="form.denominations_input" label="Nominal pecahan, pisahkan dengan koma" wire:model="form.denominations_input" required />
                 <x-ui.input name="form.sort_order" label="Urutan" type="number" min="0" max="999" wire:model="form.sort_order" required />
             @endif
+            @if ($editingId)
+                <x-ui.input name="form.reason" label="Alasan perubahan" wire:model="form.reason" required maxlength="500" />
+            @endif
             @error('status')<x-ui.error :message="$message" />@enderror
             <div class="form-actions"><x-ui.button type="submit">Simpan</x-ui.button><button type="button" class="ui-button secondary" wire:click="resetForm">Bersihkan</button><span wire:loading wire:target="save" role="status">Menyimpan…</span></div>
         </form>
     </section>
     <section class="page-section balance-card" aria-labelledby="list-title">
         <h2 id="list-title">Daftar {{ $kind }}</h2>
+        <div class="form-field"><label for="status-reason">Alasan mengubah status</label><input id="status-reason" class="form-input" wire:model="statusReason" maxlength="500"><x-ui.error :message="$errors->first('reason')" /></div>
         <div class="master-filters">
             <label for="master-search">Cari nama atau kode</label>
             <input id="master-search" class="form-input" type="search" wire:model.live.debounce.300ms="search">

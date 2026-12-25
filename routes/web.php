@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAdministrator;
 use App\Livewire\MasterData;
@@ -18,4 +19,8 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::put('/profil/password', [ProfileController::class, 'password'])->middleware('throttle:10,1')->name('profile.password');
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
     Route::get('/master/{kind}', MasterData::class)->whereIn('kind', ['kategori', 'akun', 'metode', 'pecahan'])->name('master.index');
+    Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');
+    Route::post('/pengaturan/identitas', [MosqueSettingsController::class, 'identity'])->name('settings.identity');
+    Route::post('/pengaturan/saldo-awal', [MosqueSettingsController::class, 'baseline'])->name('settings.baseline');
+    Route::post('/pengaturan/periode', [MosqueSettingsController::class, 'cutoff'])->name('settings.cutoff');
 });
