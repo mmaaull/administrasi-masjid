@@ -38,7 +38,10 @@ class AdminShellTest extends TestCase
         $this->assertSame(1, $xpath->query('//*[@id="konten"]')->length);
         $this->assertGreaterThan(0, $xpath->query('//nav//*[@aria-current="page"]')->length);
         foreach ($xpath->query('//a/@href') as $href) {
-            $this->assertContains($href->nodeValue, [route('dashboard'), route('profile.edit'), '#konten']);
+            $this->assertContains($href->nodeValue, [
+                route('dashboard'), route('profile.edit'), '#konten',
+                ...array_map(fn ($kind) => route('master.index', $kind), ['kategori', 'akun', 'metode', 'pecahan']),
+            ]);
         }
         $this->assertSame(0, $xpath->query('//a[@aria-disabled="true"]')->length);
         $this->post('/')->assertMethodNotAllowed();

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAdministrator;
+use App\Livewire\MasterData;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -16,4 +17,5 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::patch('/profil', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
     Route::put('/profil/password', [ProfileController::class, 'password'])->middleware('throttle:10,1')->name('profile.password');
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
+    Route::get('/master/{kind}', MasterData::class)->whereIn('kind', ['kategori', 'akun', 'metode', 'pecahan'])->name('master.index');
 });

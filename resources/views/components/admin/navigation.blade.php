@@ -3,7 +3,7 @@
         'Keuangan' => ['Pemasukan', 'Pengeluaran', 'Riwayat Transaksi'],
         'Perhitungan' => ['Perhitungan Jumat', 'Riwayat Plus/Minus'],
         'Laporan' => ['Rekap Mingguan', 'Rekap Bulanan', 'Rekap Tahunan'],
-        'Sistem' => ['Master Data', 'Pengaturan', 'Backup', 'Riwayat Aktivitas'],
+        'Sistem' => ['Pengaturan', 'Backup', 'Riwayat Aktivitas'],
     ];
 @endphp
 <nav class="navigation" aria-label="Menu utama">
@@ -20,6 +20,11 @@
             </ul>
         </details>
     @endforeach
+    <details class="menu-group" open><summary>Master data <x-ui.icon name="chevron" /></summary><ul>
+        @foreach (['kategori' => 'Kategori', 'akun' => 'Sumber dana', 'metode' => 'Metode pembayaran', 'pecahan' => 'Kelompok pecahan'] as $key => $label)
+            <li><a href="{{ route('master.index', $key) }}" @if(request()->routeIs('master.index') && request()->route('kind') === $key) aria-current="page" @endif>{{ $label }}</a></li>
+        @endforeach
+    </ul></details>
     <a class="dashboard-link" href="{{ route('profile.edit') }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif>Profil dan password</a>
     <form method="post" action="{{ route('logout') }}">
         @csrf
