@@ -12,6 +12,7 @@ class WeeklyReportVersion extends Model
     protected function casts(): array
     {
         return [
+            'counted_at' => 'immutable_datetime',
             'opening_book_balance' => 'decimal:2',
             'friday_income' => 'decimal:2',
             'activity_income' => 'decimal:2',
