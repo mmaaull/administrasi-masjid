@@ -44,6 +44,10 @@ class FridayDraft extends Component
         if (is_string($id) && ctype_digit($id)) {
             $this->open((int) $id);
         }
+        $inspect = request()->query('inspect');
+        if (is_string($inspect) && ctype_digit($inspect)) {
+            $this->inspect((int) $inspect);
+        }
     }
 
     public function resetForm(): void

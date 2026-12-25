@@ -5,6 +5,7 @@ use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAdministrator;
 use App\Livewire\AuditHistory;
+use App\Livewire\DifferenceHistory;
 use App\Livewire\ExpenseManager;
 use App\Livewire\FridayDraft;
 use App\Livewire\IncomeManager;
@@ -27,6 +28,7 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::get('/pemasukan', IncomeManager::class)->name('income.index');
     Route::get('/pengeluaran', ExpenseManager::class)->name('expense.index');
     Route::get('/perhitungan-jumat', FridayDraft::class)->name('friday.drafts');
+    Route::get('/riwayat-selisih', DifferenceHistory::class)->name('difference.history');
     Route::get('/riwayat-transaksi', TransactionHistory::class)->name('transactions.history');
     Route::get('/riwayat-aktivitas', AuditHistory::class)->name('audit.history');
     Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');
