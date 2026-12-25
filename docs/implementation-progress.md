@@ -90,7 +90,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 03 | Migration, model, factory dan master seed | 00–02, target MySQL uji terisolasi, koordinasi users dan keputusan Q-07 untuk bagian ledger | completed |
 | 04 | Master data dan audit perubahan | 02–03, klasifikasi Q-06/09 untuk penggunaan resmi | completed untuk CRUD; kategori provisional tetap nonaktif |
 | 05 | Identitas, saldo awal dan periode | 02–03, T-01/02 dan Q-04/05 untuk konfigurasi resmi | blocked/partial: pengaturan aman tersedia, konfigurasi resmi menunggu keputusan |
-| 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | not started |
+| 06 | Pemasukan dan TransactionService | 04–05, mapping pendapatan Q-06/09, audit dan idempotensi | blocked/partial: CRUD kategori jelas tersedia; QRIS/peminjaman menunggu keputusan |
 | 07 | Pengeluaran | 06, Q-07 dan dukungan alokasi yang disepakati | not started |
 | 08 | Riwayat transaksi dan audit | 04/06/07, Q-09 khusus transfer | not started |
 | 09 | FinancialService dan ReconciliationService | 03/05–07 untuk query ledger. Rumus murni dapat diuji dengan fixture BAB 6. | not started |
@@ -323,3 +323,22 @@ Rincian biaya QRIS dan dana belum cair (Q-09), definisi operasional split paymen
 Tidak ada migration atau seeder baru. Pengujian memakai SQLite `:memory:` yang diverifikasi sebelum migration test, sehingga database MySQL aplikasi tidak menjadi target. `php vendor/bin/phpunit --do-not-cache-result` lulus **37 test, 278 assertion**, termasuk validasi waktu dan batas eksklusif periode. `npm.cmd run build`, `php artisan view:cache`, `php artisan route:list --path=pengaturan`, Pint, dan `git diff --check` berhasil. Locking baseline MySQL belum diuji pada race terisolasi; jangan mengklaim jaminan race lintas operasi transaksi sampai integrasi tahap transaksi selesai.
 
 QA manual: masuk sebagai administrator aktif; isi identitas dan periksa pesan sukses; isi saldo awal desimal serta waktu WIB lalu muat ulang halaman; uji nominal lebih dari dua desimal dan waktu tidak valid; simpan jam usulan Jumat dan pastikan labelnya belum resmi. Pada database uji saja, buat transaksi sintetis lalu pastikan perubahan baseline/cutoff ditolak. Tidak ada perintah migration yang perlu dijalankan untuk tahap ini.
+
+## Tahap 06 — Manajemen pemasukan
+
+**Status: blocked/partial pada 25 Desember 2026.** FR-016–022, UC-04, BR-007–016 dan BR-031–034 diimplementasikan untuk pemasukan dengan kategori yang telah jelas. Bagian peminjaman dan QRIS belum dibuka karena Q-06/09 dan biaya/pencairan QRIS belum diputuskan sebagai aturan produksi. Tahap 07 tidak dikerjakan.
+
+### Implementasi
+
+- `TransactionService` membuat, memperbarui dan membatalkan satu transaksi `income` secara atomik, dengan audit sebelum/sesudah dan alasan wajib untuk edit/batal. Tidak ada hard delete. Kode `IN-<UUID>` unik berasal dari token formulir; retry identik mengembalikan transaksi yang sama, sedangkan token yang sama dengan data berbeda ditolak. Unique index database menangani dua submit bersamaan. Sumber dana diset `NULL` dan tujuan wajib akun kas/rekening aktif.
+- Validasi server mewajibkan waktu transaksi WIB, kategori income aktif, metode aktif, nominal positif dengan maksimal dua angka desimal dan batas `DECIMAL(18,2)`. Waktu disimpan sebagai UTC. Jika saldo awal telah ditetapkan, transaksi sebelum waktu efektif ditolak. Kategori IN-03 QRIS, IN-04 peminjaman, semua kategori `qris`, metode QRIS, serta akun clearing tidak dapat dipilih/diterima. Tidak ada pencairan yang diakui sebagai pemasukan kedua.
+- Hook `markReportsAffected` menandai laporan final dengan `period_end_at` setelah waktu transaksi tertua yang diubah sebagai `needs_revision`; snapshot final tetap utuh. Saat tahap finalisasi dikembangkan, locking bersama dengan mutation ledger masih harus ditinjau dan diuji pada MySQL.
+- Halaman Livewire `/pemasukan` menampilkan form tambah/edit, detail, pembatalan dengan konfirmasi dan alasan, pencarian kode/judul, filter tanggal WIB/kategori/status, pagination, serta total **pemasukan aktif sesuai filter**. Total dijumlah memakai `bcadd` atas desimal string; tampilan tidak menyebutnya saldo aktual/tulis. Route dan aksi memeriksa administrator aktif di server.
+
+### File, test dan batas
+
+File baru: `app/Services/TransactionService.php`, `app/Livewire/IncomeManager.php`, `resources/views/livewire/income-manager.blade.php`, `tests/Feature/IncomeManagerTest.php`, `tests/Integration/IncomeMysqlTest.php`. File diubah: `routes/web.php`, `resources/views/components/admin/navigation.blade.php`, `tests/Feature/AdminShellTest.php`, dokumen ini. Tidak ada migration, seeder, dependency, atau perubahan data MySQL aplikasi.
+
+Test fokus `php artisan test --filter=IncomeManagerTest` lulus **4 test, 47 assertion** pada SQLite `:memory:` terverifikasi. Cakupan FT-03/05/06/07/19: create/retry, edit/batal, audit, pembatasan kategori/metode/akun, nominal salah, rollback saat audit gagal, total/filter dan akses tamu. Suite penuh `php vendor/bin/phpunit --do-not-cache-result` lulus **41 test, 327 assertion**. MySQL test terisolasi `php vendor/bin/phpunit tests/Integration/IncomeMysqlTest.php --do-not-cache-result` lulus **1 test, 14 assertion** terhadap schema uji Stage 03 yang diverifikasi; seluruh data sintetis dibuat di dalam transaksi dan di-rollback. Test ini membuktikan unique code, desimal, retry, dan audit pada MySQL, tetapi belum menguji race dua koneksi secara simultan. Pint, `php artisan view:cache`, `npm.cmd run build` dan `git diff --check` berhasil. Hook revisi lintas transaksi/finalisasi serentak tetap memerlukan pengujian MySQL pada Tahap 11.
+
+QA manual: login admin, buka Pemasukan, catat penerimaan sintetis melalui kategori aktif dan akun kas/rekening; muat ulang dan cek detail, total serta filter. Ubah nominal dengan alasan; batalkan dengan alasan dan pastikan total aktif berkurang, tetapi detail tetap tersedia. Coba nominal nol/lebih dari dua desimal, akun nonaktif, serta kategori QRIS/peminjaman untuk memastikan penolakan. Jangan memasukkan penerimaan sungguhan sebelum klasifikasi dan cutoff resmi disepakati.
