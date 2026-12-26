@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MosqueSettingsController;
@@ -39,6 +40,11 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::get('/riwayat-transaksi/keluaran/{format}', [ExportController::class, 'history'])
         ->whereIn('format', ['preview', 'xlsx', 'pdf', 'print'])->name('transactions.export');
     Route::get('/riwayat-aktivitas', AuditHistory::class)->name('audit.history');
+    Route::get('/backup', [BackupController::class, 'index'])->name('backup.index');
+    Route::post('/backup', [BackupController::class, 'create'])->middleware('throttle:3,1')->name('backup.create');
+    Route::post('/backup/preflight', [BackupController::class, 'preflight'])->middleware('throttle:5,1')->name('backup.preflight');
+    Route::post('/backup/{id}/verify', [BackupController::class, 'verify'])->middleware('throttle:10,1')->name('backup.verify');
+    Route::post('/backup/{id}/download', [BackupController::class, 'download'])->middleware('throttle:10,1')->name('backup.download');
     Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');
     Route::post('/pengaturan/identitas', [MosqueSettingsController::class, 'identity'])->name('settings.identity');
     Route::post('/pengaturan/saldo-awal', [MosqueSettingsController::class, 'baseline'])->name('settings.baseline');

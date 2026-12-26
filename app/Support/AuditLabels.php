@@ -16,6 +16,7 @@ final class AuditLabels
             'Setting' => 'Pengaturan',
             'WeeklyReport' => 'Laporan mingguan',
             'WeeklyReportVersion' => 'Versi laporan',
+            'BackupArchive' => 'Arsip backup',
             default => class_basename($type),
         };
     }
@@ -27,6 +28,14 @@ final class AuditLabels
             'updated' => 'Diubah',
             'cancelled' => 'Dibatalkan',
             'status_changed' => 'Status diubah',
+            'backup_created' => 'Backup dibuat',
+            'backup_failed' => 'Backup gagal',
+            'backup_verified' => 'Backup diverifikasi',
+            'backup_verify_failed' => 'Verifikasi backup gagal',
+            'backup_downloaded' => 'Backup diunduh',
+            'backup_download_failed' => 'Unduh backup gagal',
+            'restore_preflight' => 'Arsip restore diperiksa',
+            'restore_preflight_failed' => 'Pemeriksaan arsip restore gagal',
             default => $action,
         };
     }
