@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\LegacyReconciliation;
+use App\Models\WeeklyReport;
 use App\Models\WeeklyReportVersion;
 use App\Support\Money;
 use App\Support\Rupiah;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -55,6 +58,7 @@ class DifferenceHistoryService
 
             return [
                 'version_id' => $version->id,
+                'amount' => $value,
                 'date' => $version->report->report_date->format('d-m-Y'),
                 'date_iso' => $version->report->report_date->format('Y-m-d'),
                 'direction' => $this->direction($value),
@@ -63,6 +67,50 @@ class DifferenceHistoryService
                 'needs_revision' => $version->report->needs_revision,
             ];
         })->all();
+    }
+
+    public function legacyQuery(string $from = '', string $until = '')
+    {
+        return LegacyReconciliation::query()
+            ->whereNotIn('report_date', WeeklyReport::query()->whereHas('currentFinal')->select('report_date'))
+            ->when($from !== '', fn ($query) => $query->whereDate('report_date', '>=', $from))
+            ->when($until !== '', fn ($query) => $query->whereDate('report_date', '<=', $until));
+    }
+
+    public function combinedChart(Builder $finalQuery, string $from = '', string $until = ''): array
+    {
+        $points = $this->chart($finalQuery);
+        $legacyRows = Schema::hasTable('legacy_reconciliations')
+            ? $this->legacyQuery($from, $until)->orderByDesc('report_date')->limit(24)->get() : collect();
+        foreach ($legacyRows as $legacy) {
+            $points[] = [
+                'version_id' => 'legacy-'.$legacy->id,
+                'amount' => $legacy->difference,
+                'date' => $legacy->report_date->format('d-m-Y'),
+                'date_iso' => $legacy->report_date->format('Y-m-d'),
+                'direction' => $this->direction($legacy->difference),
+                'formatted' => $this->formatted($legacy->difference),
+                'needs_revision' => false,
+                'legacy' => true,
+            ];
+        }
+        usort($points, fn ($a, $b) => strcmp($a['date_iso'], $b['date_iso']));
+        $points = array_slice($points, -24);
+        $maximum = '0.00';
+        foreach ($points as $point) {
+            $absolute = $this->absolute($point['amount']);
+            if (bccomp($absolute, $maximum, 2) > 0) {
+                $maximum = $absolute;
+            }
+        }
+        foreach ($points as &$point) {
+            $absolute = $this->absolute($point['amount']);
+            $point['width'] = bccomp($maximum, '0.00', 2) === 0 ? 0
+                : max(2, (int) bcdiv(bcmul($absolute, '100', 2), $maximum, 0));
+        }
+        unset($point);
+
+        return $points;
     }
 
     public function direction(string $amount): string

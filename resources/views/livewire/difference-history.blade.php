@@ -22,11 +22,19 @@
                             <div class="difference-negative">@if ($point['direction'] === 'minus') <span class="difference-bar is-minus" style="width: {{ $point['width'] }}%"></span> @endif</div>
                             <div class="difference-positive">@if ($point['direction'] === 'plus') <span class="difference-bar is-plus" style="width: {{ $point['width'] }}%"></span> @elseif ($point['direction'] === 'balance') <span class="difference-zero"></span> @endif</div>
                         </div>
-                        <span class="difference-value is-{{ $point['direction'] }}">{{ $point['formatted'] }}{{ $point['direction'] === 'balance' ? ' · Seimbang' : '' }}{{ $point['needs_revision'] ? ' · Perlu revisi' : '' }}</span>
+                        <span class="difference-value is-{{ $point['direction'] }}">{{ $point['formatted'] }}{{ $point['direction'] === 'balance' ? ' · Seimbang' : '' }}{{ $point['needs_revision'] ? ' · Perlu revisi' : '' }}{{ ($point['legacy'] ?? false) ? ' · Historis parsial' : '' }}</span>
                     </div>
                 @endforeach
             </div>
         @endif
+    </section>
+    <section class="balance-card page-section" aria-labelledby="legacy-difference-title">
+        <h2 id="legacy-difference-title">Riwayat historis parsial</h2>
+        <p>Hanya tanggal dan selisih yang tersedia dari sumber lama. Catatan ini tidak mengubah saldo atau transaksi. Tanggal dengan laporan final lengkap ditampilkan melalui laporan final saja.</p>
+        @if($legacyRows->isEmpty()) <p class="empty-state">Belum ada riwayat historis parsial untuk filter ini.</p>
+        @else <div class="table-scroll"><table class="data-table"><thead><tr><th>Tanggal</th><th>Selisih</th><th>Catatan sumber</th></tr></thead><tbody>
+            @foreach($legacyRows as $legacy)<tr><td>{{ $legacy->report_date->format('d-m-Y') }}</td><td>{{ $service->formatted($legacy->difference) }}</td><td>{{ $legacy->notes ?: 'Tidak ada catatan' }}</td></tr>@endforeach
+        </tbody></table></div><x-ui.pagination :paginator="$legacyRows" />@endif
     </section>
     <section class="balance-card page-section" aria-labelledby="difference-list-title">
         <h2 id="difference-list-title">Daftar selisih mingguan</h2>

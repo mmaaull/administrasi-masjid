@@ -17,6 +17,8 @@ final class AuditLabels
             'WeeklyReport' => 'Laporan mingguan',
             'WeeklyReportVersion' => 'Versi laporan',
             'BackupArchive' => 'Arsip backup',
+            'TransactionAttachment' => 'Bukti transaksi',
+            'LegacyReconciliation' => 'Selisih historis',
             default => class_basename($type),
         };
     }
@@ -36,6 +38,9 @@ final class AuditLabels
             'backup_download_failed' => 'Unduh backup gagal',
             'restore_preflight' => 'Arsip restore diperiksa',
             'restore_preflight_failed' => 'Pemeriksaan arsip restore gagal',
+            'attachment_uploaded' => 'Bukti diunggah',
+            'legacy_imported' => 'Selisih historis diimpor',
+            'transactions_imported' => 'Transaksi historis diimpor',
             default => $action,
         };
     }

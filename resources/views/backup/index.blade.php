@@ -6,9 +6,13 @@
         <p>Direktori backup harus berada di luar project dan tidak tersedia melalui web. Lokasi, retensi, jadwal dan prosedur restore produksi menunggu keputusan T-06/T-08.</p>
         <p><strong>Restore database aplikasi dinonaktifkan.</strong> Pemeriksaan arsip hanya memvalidasi format dan checksum, tidak mengubah data.</p>
     </section>
+    <section class="balance-card page-section" aria-labelledby="automation-status"><h2 id="automation-status">Otomasi opsional</h2>
+        <p>Backup otomatis: {{ config('optional_automation.backup_approved') && app(\App\Services\OptionalAutomationService::class)->validTime(config('optional_automation.backup_time_wib')) ? 'jadwal konfigurasi '.config('optional_automation.backup_time_wib').' WIB' : 'nonaktif; jadwal dan retensi T-08 belum disetujui' }}.</p>
+        <p>Pengingat Jumat internal: {{ config('optional_automation.reminder_approved') && app(\App\Services\OptionalAutomationService::class)->validTime(config('optional_automation.reminder_time_wib')) ? 'jadwal konfigurasi '.config('optional_automation.reminder_time_wib').' WIB, tetap memerlukan cutoff resmi' : 'nonaktif; waktu dan cutoff resmi belum disetujui' }}. Tidak ada pesan eksternal.</p>
+    </section>
 
     <section class="balance-card page-section" aria-labelledby="backup-create"><h2 id="backup-create">Buat backup manual</h2>
-        <p>Backup berisi tabel MySQL saat proses dijalankan. Arsip tidak mencakup file lampiran opsional yang belum diimplementasikan.</p>
+        <p>Backup berisi tabel MySQL dan bukti transaksi privat yang tercatat saat proses dijalankan. Jika satu file bukti hilang atau berubah, backup dibatalkan.</p>
         <form action="{{ route('backup.create') }}" method="post" class="account-form">@csrf
             <x-ui.input name="password" type="password" label="Password administrator" autocomplete="current-password" required />
             <x-ui.input name="confirmation" label="Ketik BUAT BACKUP" autocomplete="off" required />

@@ -52,4 +52,9 @@ class Transaction extends Model
     {
         return $this->hasMany(ExpenseAllocation::class);
     }
+
+    public function attachments()
+    {
+        return $this->hasMany(TransactionAttachment::class);
+    }
 }

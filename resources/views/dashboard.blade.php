@@ -1,5 +1,6 @@
 <x-admin.layout title="Dashboard">
     <header class="page-banner"><div><h1>Dashboard</h1><p>Ringkasan pembukuan hidup dan pemeriksaan keuangan masjid.</p></div></header>
+    @if($data['friday_reminder']) <section class="balance-card page-section" role="status"><h2>Pengingat perhitungan Jumat</h2><p>Jadwal internal yang disetujui telah tiba. Periksa data dan buka <a href="{{ route('friday.drafts') }}">Perhitungan Jumat</a>. Pengingat ini tidak membuat laporan atau mengirim pesan otomatis.</p></section> @endif
 
     <section class="page-section" aria-labelledby="dashboard-saldo"><h2 id="dashboard-saldo">Posisi keuangan</h2>
         <div class="dashboard-cards">

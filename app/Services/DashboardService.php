@@ -53,6 +53,7 @@ class DashboardService
             'flow' => $this->monthlyFlow($year),
             'difference_chart' => $this->differences->chart($this->differences->query("$year-01-01", "$year-12-31")),
             'next_friday' => $this->nextFriday($now),
+            'friday_reminder' => app(OptionalAutomationService::class)->reminderVisible($now),
         ];
     }
 

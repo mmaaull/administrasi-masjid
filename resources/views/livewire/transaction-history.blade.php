@@ -28,6 +28,7 @@
             @elseif ($detail->expenseAllocations->isNotEmpty())<dt>Alokasi sumber</dt><dd><ul>@foreach ($detail->expenseAllocations as $allocation)<li>{{ $allocation->fundAccount?->name }}: {{ \App\Support\Rupiah::format($allocation->amount) }}</li>@endforeach</ul></dd>
             @else<dt>Sumber</dt><dd>{{ $detail->sourceAccount?->name }}</dd>@endif
             <dt>Metode</dt><dd>{{ $detail->paymentMethod?->name ?: 'Tidak ada metode tunggal' }}</dd><dt>Keterangan</dt><dd>{{ $detail->description ?: '—' }}</dd>@if ($detail->status === 'cancelled')<dt>Alasan batal</dt><dd>{{ $detail->cancellation_reason }}</dd>@endif</dl>
+            @if(\Illuminate\Support\Facades\Schema::hasTable('transaction_attachments')) <a class="ui-button secondary" href="{{ route('attachments.index', $detail) }}">Bukti transaksi ({{ $detail->attachments()->count() }})</a> @endif
             @if ($detail->status === 'active') <a class="ui-button secondary" href="{{ route($detail->type === 'income' ? 'income.index' : 'expense.index', ['edit' => $detail->id]) }}">Edit transaksi</a> @endif
         </section>
     @endif

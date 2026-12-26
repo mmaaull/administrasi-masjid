@@ -37,6 +37,7 @@
     </ul></details>
     <a class="dashboard-link" href="{{ route('settings.index') }}" @if(request()->routeIs('settings.*')) aria-current="page" @endif>Pengaturan masjid</a>
     <a class="dashboard-link" href="{{ route('backup.index') }}" @if(request()->routeIs('backup.*')) aria-current="page" @endif>Backup dan Restore</a>
+    <a class="dashboard-link" href="{{ route('imports.index') }}" @if(request()->routeIs('imports.*')) aria-current="page" @endif>Impor data lama</a>
     <a class="dashboard-link" href="{{ route('profile.edit') }}" @if(request()->routeIs('profile.*')) aria-current="page" @endif>Profil dan password</a>
     <form method="post" action="{{ route('logout') }}">
         @csrf

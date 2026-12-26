@@ -4,8 +4,10 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\HistoricalImportController;
 use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Middleware\EnsureActiveAdministrator;
 use App\Livewire\AuditHistory;
 use App\Livewire\DifferenceHistory;
@@ -37,9 +39,16 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::get('/laporan/{mode}/keluaran/{format}', [ExportController::class, 'report'])
         ->whereIn('mode', ['mingguan', 'bulanan', 'tahunan'])->whereIn('format', ['preview', 'xlsx', 'pdf', 'print'])->name('reports.export');
     Route::get('/riwayat-transaksi', TransactionHistory::class)->name('transactions.history');
+    Route::get('/transaksi/{transaction}/bukti', [TransactionAttachmentController::class, 'index'])->name('attachments.index');
+    Route::post('/transaksi/{transaction}/bukti', [TransactionAttachmentController::class, 'store'])->middleware('throttle:10,1')->name('attachments.store');
+    Route::get('/transaksi/{transaction}/bukti/{attachment}', [TransactionAttachmentController::class, 'download'])->name('attachments.download');
     Route::get('/riwayat-transaksi/keluaran/{format}', [ExportController::class, 'history'])
         ->whereIn('format', ['preview', 'xlsx', 'pdf', 'print'])->name('transactions.export');
     Route::get('/riwayat-aktivitas', AuditHistory::class)->name('audit.history');
+    Route::get('/impor-data', [HistoricalImportController::class, 'index'])->name('imports.index');
+    Route::get('/impor-data/template/{mode}', [HistoricalImportController::class, 'template'])->name('imports.template');
+    Route::post('/impor-data/pratinjau', [HistoricalImportController::class, 'preview'])->middleware('throttle:10,1')->name('imports.preview');
+    Route::post('/impor-data/konfirmasi', [HistoricalImportController::class, 'commit'])->middleware('throttle:3,1')->name('imports.commit');
     Route::get('/backup', [BackupController::class, 'index'])->name('backup.index');
     Route::post('/backup', [BackupController::class, 'create'])->middleware('throttle:3,1')->name('backup.create');
     Route::post('/backup/preflight', [BackupController::class, 'preflight'])->middleware('throttle:5,1')->name('backup.preflight');

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -29,6 +30,13 @@ class BackupService
 
     public function create(?string $connectionName = null, bool $allowEmpty = false): array
     {
+        return app(AttachmentBackupLock::class)->run(
+            fn () => $this->createInternal($connectionName, $allowEmpty), $connectionName,
+        );
+    }
+
+    private function createInternal(?string $connectionName, bool $allowEmpty): array
+    {
         $directory = $this->directory();
         $binary = $this->binary('mysqldump_binary');
         $connection = DB::connection($connectionName);
@@ -44,6 +52,7 @@ class BackupService
         if (! $allowEmpty && (! in_array('users', $tables, true) || ! in_array('migrations', $tables, true))) {
             throw new RuntimeException('Schema aplikasi belum lengkap untuk backup.');
         }
+        $attachments = $this->attachmentFiles($connectionName, $tables);
         $stamp = now('UTC')->format('Ymd\THis\Z');
         $id = 'backup-'.$stamp.'-'.bin2hex(random_bytes(8)).'.zip';
         $sqlPath = $directory.DIRECTORY_SEPARATOR.$id.'.sql.part';
@@ -77,9 +86,12 @@ class BackupService
             }
             $hash = hash_file('sha256', $sqlPath);
             $manifest = [
-                'format_version' => 1, 'driver' => 'mysql', 'database' => $database,
+                'format_version' => 2, 'driver' => 'mysql', 'database' => $database,
                 'created_at_utc' => now('UTC')->toIso8601String(),
                 'sql_sha256' => $hash, 'sql_size' => filesize($sqlPath), 'tables' => $tables,
+                'attachments' => array_map(fn ($entry) => [
+                    'path' => $entry['path'], 'size' => $entry['size'], 'sha256' => $entry['sha256'],
+                ], $attachments),
             ];
             $zip = new ZipArchive;
             if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
@@ -89,6 +101,11 @@ class BackupService
                 if (! $zip->addFile($sqlPath, 'database.sql')
                     || ! $zip->addFromString('manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR))) {
                     throw new RuntimeException('Isi arsip backup tidak dapat ditulis.');
+                }
+                foreach ($attachments as $entry) {
+                    if (! $zip->addFile($entry['absolute'], 'attachments/'.$entry['path'])) {
+                        throw new RuntimeException('Bukti transaksi tidak dapat ditambahkan ke arsip backup.');
+                    }
                 }
             } finally {
                 $zip->close();
@@ -168,6 +185,9 @@ class BackupService
             throw new RuntimeException('Target restore harus database MySQL uji terpisah dan kosong.');
         }
         $manifest = $this->inspect($id);
+        if (($manifest['attachments'] ?? []) !== []) {
+            throw new RuntimeException('Arsip memiliki bukti transaksi; restore uji memerlukan target file terisolasi yang belum tersedia.');
+        }
         $preRestore = $this->create($targetConnection, true);
         $zip = new ZipArchive;
         $zip->open($this->path($id));
@@ -209,8 +229,8 @@ class BackupService
             throw new RuntimeException('Format ZIP backup tidak valid.');
         }
         try {
-            if ($zip->numFiles !== 2 || $zip->locateName('database.sql') === false || $zip->locateName('manifest.json') === false) {
-                throw new RuntimeException('Arsip backup harus berisi hanya database.sql dan manifest.json.');
+            if ($zip->locateName('database.sql') === false || $zip->locateName('manifest.json') === false) {
+                throw new RuntimeException('Arsip backup tidak memiliki database.sql dan manifest.json.');
             }
             $sqlStat = $zip->statName('database.sql');
             if ($sqlStat === false || $sqlStat['size'] > (int) config('backup.max_sql_bytes')) {
@@ -218,7 +238,7 @@ class BackupService
             }
             $json = $zip->getFromName('manifest.json', 65536);
             $manifest = is_string($json) ? json_decode($json, true) : null;
-            if (! is_array($manifest) || ($manifest['format_version'] ?? null) !== 1
+            if (! is_array($manifest) || ! in_array($manifest['format_version'] ?? null, [1, 2], true)
                 || ($manifest['driver'] ?? null) !== 'mysql'
                 || ! preg_match('/\A[a-f0-9]{64}\z/', $manifest['sql_sha256'] ?? '')
                 || ! preg_match('/\A[a-zA-Z0-9_]+\z/', $manifest['database'] ?? '')
@@ -228,6 +248,45 @@ class BackupService
                 || ! is_array($manifest['tables'] ?? null)
                 || count(array_filter($manifest['tables'], fn ($name) => ! is_string($name) || ! preg_match('/\A[a-zA-Z0-9_]+\z/', $name))) !== 0) {
                 throw new RuntimeException('Manifest backup tidak valid.');
+            }
+            $attachments = $manifest['format_version'] === 2 ? ($manifest['attachments'] ?? null) : [];
+            if (! is_array($attachments) || $zip->numFiles !== 2 + count($attachments)) {
+                throw new RuntimeException('Daftar file arsip tidak cocok dengan manifest.');
+            }
+            $seen = [];
+            foreach ($attachments as $entry) {
+                if (! is_array($entry) || ! is_string($entry['path'] ?? null)
+                    || ! $this->validAttachmentPath($entry['path']) || isset($seen[$entry['path']])
+                    || ! is_int($entry['size'] ?? null) || $entry['size'] < 0 || $entry['size'] > 5242880
+                    || ! is_string($entry['sha256'] ?? null) || ! preg_match('/\A[a-f0-9]{64}\z/', $entry['sha256'])) {
+                    throw new RuntimeException('Daftar bukti transaksi dalam manifest tidak valid.');
+                }
+                $seen[$entry['path']] = true;
+                $zipName = 'attachments/'.$entry['path'];
+                $stat = $zip->statName($zipName);
+                if ($stat === false || $stat['size'] !== $entry['size']) {
+                    throw new RuntimeException('Bukti transaksi dalam arsip tidak lengkap.');
+                }
+                $fileStream = $zip->getStream($zipName);
+                if (! is_resource($fileStream)) {
+                    throw new RuntimeException('Bukti transaksi dalam arsip tidak dapat dibaca.');
+                }
+                try {
+                    $fileHash = hash_init('sha256');
+                    hash_update_stream($fileHash, $fileStream);
+                    if (! hash_equals($entry['sha256'], hash_final($fileHash))) {
+                        throw new RuntimeException('Checksum bukti transaksi tidak cocok.');
+                    }
+                } finally {
+                    fclose($fileStream);
+                }
+            }
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = $zip->getNameIndex($i);
+                if (! in_array($name, ['database.sql', 'manifest.json'], true)
+                    && ! isset($seen[substr($name, strlen('attachments/'))])) {
+                    throw new RuntimeException('Arsip memiliki file yang tidak dikenal.');
+                }
             }
             $stream = $zip->getStream('database.sql');
             if (! is_resource($stream)) {
@@ -329,5 +388,38 @@ class BackupService
         );
 
         return array_map(fn ($row) => $row->name, $rows);
+    }
+
+    private function validAttachmentPath(string $path): bool
+    {
+        return (bool) preg_match('#\Atransaction-evidence/[1-9][0-9]*/[a-f0-9-]{36}\.(?:pdf|png|jpg)\z#', $path);
+    }
+
+    private function attachmentFiles(?string $connectionName, array $tables): array
+    {
+        if (! in_array('transaction_attachments', $tables, true)) {
+            return [];
+        }
+        $disk = Storage::disk('local');
+        $files = [];
+        foreach (DB::connection($connectionName)->table('transaction_attachments')->select(['file_path', 'file_size'])->cursor() as $row) {
+            $root = realpath($disk->path(''));
+            if ($root === false) {
+                throw new RuntimeException('Penyimpanan privat bukti transaksi tidak tersedia.');
+            }
+            $path = $row->file_path;
+            if (! $this->validAttachmentPath($path)) {
+                throw new RuntimeException('Path bukti transaksi tidak aman untuk backup.');
+            }
+            $absolute = $disk->path($path);
+            $real = realpath($absolute);
+            if ($real === false || is_link($absolute) || ! str_starts_with(strtolower(str_replace('\\', '/', $real)), strtolower(str_replace('\\', '/', $root)).'/')
+                || filesize($real) !== (int) $row->file_size || filesize($real) > 5242880) {
+                throw new RuntimeException('Bukti transaksi hilang atau berubah; backup dibatalkan.');
+            }
+            $files[] = ['path' => $path, 'absolute' => $real, 'size' => filesize($real), 'sha256' => hash_file('sha256', $real)];
+        }
+
+        return $files;
     }
 }

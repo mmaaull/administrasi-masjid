@@ -33,7 +33,7 @@ class AdminShellTest extends TestCase
         $this->assertGreaterThan(0, $xpath->query('//nav//*[@aria-current="page"]')->length);
         foreach ($xpath->query('//a/@href') as $href) {
             $this->assertContains($href->nodeValue, [
-                route('dashboard'), route('profile.edit'), route('settings.index'), route('backup.index'), route('income.index'), route('expense.index'), route('transactions.history'), route('audit.history'), route('friday.drafts'), route('difference.history'), route('reports.index', 'mingguan'), route('reports.index', 'bulanan'), route('reports.index', 'tahunan'), '#konten',
+                route('dashboard'), route('profile.edit'), route('settings.index'), route('backup.index'), route('imports.index'), route('income.index'), route('expense.index'), route('transactions.history'), route('audit.history'), route('friday.drafts'), route('difference.history'), route('reports.index', 'mingguan'), route('reports.index', 'bulanan'), route('reports.index', 'tahunan'), '#konten',
                 ...array_map(fn ($kind) => route('master.index', $kind), ['kategori', 'akun', 'metode', 'pecahan']),
             ]);
         }
