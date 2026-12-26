@@ -141,6 +141,22 @@
     .page-section { margin-top: clamp(1.4rem, 2.8vw, 2.5rem); }
     .page-section h2 { margin-bottom: .9rem; font-size: 1.2rem; font-weight: 650; letter-spacing: -.025em; }
     .balance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .dashboard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+    .dashboard-cards h3 { font-size: .95rem; font-weight: 650; }
+    .dashboard-filter { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+    .dashboard-filter .form-field { min-width: 9rem; }
+    .dashboard-stat-grid { margin-top: 1rem; }
+    .dashboard-stat-grid > div { display: grid; gap: .4rem; padding: .8rem; background: #f4f7f3; border-radius: .5rem; }
+    .dashboard-stat-grid span { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .dashboard-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; align-items: start; }
+    .dashboard-flow { display: grid; gap: .6rem; margin-top: 1rem; }
+    .dashboard-flow-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: .5rem; }
+    .dashboard-flow-row small { display: block; color: var(--muted); }
+    .dashboard-flow-track { height: .5rem; background: #f1f5f2; border-radius: .25rem; overflow: hidden; }
+    .dashboard-flow-bar { display: block; height: 100%; }
+    .dashboard-flow-bar.income { background: #287455; }
+    .dashboard-flow-bar.expense { background: #ab3d42; }
+    .dashboard-more { padding: 1rem; }
     .friday-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; align-items: end; }
     .friday-fieldset { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; display: grid; gap: 1rem; min-width: 0; }
     .friday-fieldset legend { font-weight: 650; padding-inline: .3rem; }

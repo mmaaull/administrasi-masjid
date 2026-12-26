@@ -1,35 +1,36 @@
 <x-admin.layout title="Dashboard">
-    <header class="page-banner">
-        <div>
-            <h1>Dashboard</h1>
-            <p>Ringkasan pembukuan dan pemeriksaan keuangan masjid.</p>
-        </div>
-    </header>
+    <header class="page-banner"><div><h1>Dashboard</h1><p>Ringkasan pembukuan hidup dan pemeriksaan keuangan masjid.</p></div></header>
 
-    <section class="page-section" aria-labelledby="saldo-heading">
-        <h2 id="saldo-heading">Ringkasan saldo</h2>
-        <div class="balance-grid">
-            <article class="balance-card">
-                <div class="card-label"><span class="icon-tile"><x-ui.icon name="book" /></span><h3>Saldo pembukuan</h3></div>
-                <p class="balance-status">Belum tersedia</p>
-                <p>Saldo dari pencatatan pemasukan dan pengeluaran.</p>
-            </article>
-            <article class="balance-card">
-                <div class="card-label"><span class="icon-tile sand"><x-ui.icon name="wallet" /></span><h3>Saldo aktual terakhir</h3></div>
-                <p class="balance-status">Belum tersedia</p>
-                <p>Saldo tunai dan rekening pada pemeriksaan terakhir.</p>
-            </article>
+    <section class="page-section" aria-labelledby="dashboard-saldo"><h2 id="dashboard-saldo">Posisi keuangan</h2>
+        <div class="dashboard-cards">
+            <article class="balance-card"><h3>Saldo tulis terkini</h3><p class="balance-status">{{ $data['book'] === null ? 'Belum tersedia' : \App\Support\Rupiah::format($data['book']) }}</p><p>Ledger aktif @if($data['book_since']) sejak <time datetime="{{ $data['book_since']->toIso8601String() }}">{{ $data['book_since']->format('d-m-Y H:i') }} WIB</time> @endif sampai <time datetime="{{ $data['book_at']->toIso8601String() }}">{{ $data['book_at']->format('d-m-Y H:i') }} WIB</time>. {{ $data['book'] === null ? $data['book_error'] : 'Angka sementara; aturan periode belum disahkan untuk laporan resmi.' }}</p></article>
+            <article class="balance-card"><h3>Saldo aktual terakhir</h3><p class="balance-status">{{ $data['inspection'] ? \App\Support\Rupiah::format($data['inspection']->actual_balance) : 'Belum diperiksa' }}</p><p>@if($data['inspection']) Pemeriksaan <time datetime="{{ $data['inspection']->counted_at->toIso8601String() }}">{{ $data['inspection']->counted_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') }} WIB</time> · {{ $data['inspection']->status === 'final' ? 'Final berlaku' : 'Draft uji' }}{{ $data['inspection']->report->needs_revision ? ' · Perlu revisi' : '' }}. Snapshot, bukan saldo real-time. @else Belum ada pemeriksaan dengan nilai aktual lengkap. @endif</p></article>
+            <article class="balance-card"><h3>Selisih pemeriksaan terakhir</h3><p class="balance-status">{{ $data['inspection'] ? app(\App\Services\DifferenceHistoryService::class)->formatted($data['inspection']->difference) : 'Belum tersedia' }}</p><p>@if($data['inspection']) {{ $data['inspection']->status === 'final' ? 'Final berlaku' : 'Draft uji' }}{{ $data['inspection']->report->needs_revision ? ' · Perlu revisi' : '' }} · Jumat {{ $data['inspection']->report->report_date->format('d-m-Y') }}. Selisih bukan laba atau rugi. @else Menunggu pemeriksaan aktual dan saldo tulis pada titik yang sama. @endif</p></article>
+            <article class="balance-card"><h3>Jumat berikutnya</h3><p class="balance-status">{{ $data['next_friday']?->format('d-m-Y H:i') ?? 'Belum dijadwalkan' }}</p><p>{{ $data['next_friday'] ? 'Berdasarkan konfigurasi periode resmi · WIB.' : 'Cutoff atau saldo awal resmi belum disetujui; jadwal tidak diasumsikan.' }}</p></article>
         </div>
     </section>
 
-    <section class="page-section ledger-panel" aria-labelledby="transaksi-heading">
-        <h2 id="transaksi-heading">Transaksi terbaru</h2>
-        <x-ui.table caption="Transaksi terbaru" :columns="['Tanggal', 'Keterangan', 'Jenis', 'Nominal']">
-            <tr><td colspan="4">
-                <x-ui.empty-state title="Riwayat belum tersedia" icon="receipt">
-                    Pemasukan dan pengeluaran akan tampil di sini setelah modul transaksi tersedia.
-                </x-ui.empty-state>
-            </td></tr>
-        </x-ui.table>
+    <section class="balance-card page-section" aria-labelledby="dashboard-filter"><h2 id="dashboard-filter">Statistik periode</h2>
+        <form method="get" action="{{ route('dashboard') }}" class="dashboard-filter">
+            <div class="form-field"><label for="dashboard-month">Bulan (WIB)</label><select class="form-input" name="month" id="dashboard-month">@for($i=1;$i<=12;$i++)<option value="{{ $i }}" @selected($month === $i)>{{ \Carbon\CarbonImmutable::create(2000,$i,1)->locale('id')->translatedFormat('F') }}</option>@endfor</select></div>
+            <div class="form-field"><label for="dashboard-year">Tahun</label><input class="form-input" id="dashboard-year" name="year" type="number" min="1900" max="2100" value="{{ $year }}" required></div>
+            <button class="ui-button" type="submit">Terapkan filter</button>
+        </form>
+        <p>Arus transaksi aktif pada {{ \Carbon\CarbonImmutable::create($year,$month,1)->locale('id')->translatedFormat('F Y') }} · kalender WIB. {{ $data['period']['book'] === null ? 'Saldo awal/akhir periode belum tersedia karena saldo dasar efektif belum ada.' : 'Saldo awal dan akhir periode berasal dari ledger hidup.' }}</p>
+        <div class="dashboard-cards dashboard-stat-grid"><div><strong>Pemasukan</strong><span>+{{ \App\Support\Rupiah::format($data['period']['total_income']) }}</span></div><div><strong>Pengeluaran</strong><span>−{{ \App\Support\Rupiah::format($data['period']['total_expense']) }}</span></div><div><strong>Jumlah transaksi</strong><span>{{ $data['period']['transaction_count'] }}</span></div><div><strong>Saldo tulis akhir periode</strong><span>{{ $data['period']['book'] ? \App\Support\Rupiah::format($data['period']['book']['closing_book_balance']) : 'Belum tersedia' }}</span></div></div>
+        @if($data['period']['transaction_count'] === 0) <p class="empty-state">Belum ada transaksi aktif pada periode ini.</p> @endif
     </section>
+
+    <div class="dashboard-chart-grid page-section">
+        <section class="balance-card" aria-labelledby="dashboard-flow"><h2 id="dashboard-flow">Arus masuk dan keluar {{ $year }}</h2><p>Per bulan kalender WIB; batang dibandingkan dengan nominal terbesar. Angka ditampilkan dalam Rupiah.</p>
+            @if(!$data['flow']['has_data']) <p class="empty-state">Belum ada transaksi aktif pada tahun ini.</p>
+            @else <div class="dashboard-flow" role="list" aria-label="Grafik arus masuk dan keluar">@foreach($data['flow']['rows'] as $row)<div class="dashboard-flow-row" role="listitem"><strong>{{ $row['label'] }}</strong><div><div class="dashboard-flow-track"><span class="dashboard-flow-bar income" style="width: {{ $row['income_width'] }}%"></span></div><small>Masuk {{ \App\Support\Rupiah::format($row['income']) }}</small><div class="dashboard-flow-track"><span class="dashboard-flow-bar expense" style="width: {{ $row['expense_width'] }}%"></span></div><small>Keluar {{ \App\Support\Rupiah::format($row['expense']) }}</small></div></div>@endforeach</div> @endif
+        </section>
+        <section class="balance-card" aria-labelledby="dashboard-difference"><h2 id="dashboard-difference">Riwayat selisih {{ $year }}</h2><p>Maksimal 24 Jumat final berlaku; periode yang perlu revisi ditandai. Draft tidak masuk grafik.</p>
+            @if($data['difference_chart'] === []) <p class="empty-state">Belum ada selisih dari versi final pada tahun ini.</p>
+            @else <div class="difference-chart" role="list" aria-label="Grafik selisih final">@foreach($data['difference_chart'] as $point)<div class="difference-chart-row" role="listitem"><time datetime="{{ $point['date_iso'] }}">{{ $point['date'] }}</time><div class="difference-track" aria-hidden="true"><div class="difference-negative">@if($point['direction']==='minus')<span class="difference-bar is-minus" style="width: {{ $point['width'] }}%"></span>@endif</div><div class="difference-positive">@if($point['direction']==='plus')<span class="difference-bar is-plus" style="width: {{ $point['width'] }}%"></span>@elseif($point['direction']==='balance')<span class="difference-zero"></span>@endif</div></div><span class="difference-value is-{{ $point['direction'] }}">{{ $point['formatted'] }}{{ $point['needs_revision'] ? ' · Perlu revisi' : '' }}</span></div>@endforeach</div> @endif
+        </section>
+    </div>
+
+    <section class="page-section ledger-panel" aria-labelledby="dashboard-transactions"><h2 id="dashboard-transactions">Transaksi terbaru</h2><div class="table-scroll"><table class="data-table"><thead><tr><th>Waktu (WIB)</th><th>Keterangan</th><th>Kategori</th><th>Jenis</th><th>Nominal</th></tr></thead><tbody>@forelse($data['recent'] as $transaction)<tr><td>{{ $transaction->transaction_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') }}</td><td>{{ $transaction->title }}</td><td>{{ $transaction->category?->name ?? 'Tidak tercatat' }}</td><td>{{ $transaction->type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</td><td>{{ $transaction->type === 'income' ? '+' : '−' }}{{ \App\Support\Rupiah::format($transaction->amount) }}</td></tr>@empty <tr><td colspan="5"><p class="empty-state">Belum ada transaksi aktif.</p></td></tr> @endforelse</tbody></table></div>@if($data['recent']->isNotEmpty()) <p class="dashboard-more"><a class="ui-button" href="{{ route('transactions.history') }}">Lihat seluruh transaksi</a></p> @endif</section>
 </x-admin.layout>

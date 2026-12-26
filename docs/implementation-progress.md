@@ -98,7 +98,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 11 | Finalisasi, snapshot dan revisi | 08–10, baseline dan seluruh keputusan yang memengaruhi angka, terutama Q-04/05/08/10. Perlu uji concurrency MySQL. | blocked/partial: review dan proteksi tersedia; pengesahan resmi menunggu keputusan |
 | 12 | Riwayat plus/minus | 11 untuk sumber versi final, 17 hanya jika legacy dipilih | blocked/partial: UI baca saja siap, final resmi menunggu Tahap 11 |
 | 13 | Rekap mingguan, bulanan, tahunan | 05/09/11, batas kalender WIB dan identitas versi resmi | blocked/partial: rekap ledger dan UI tersedia; final resmi menunggu Tahap 11 |
-| 14 | Dashboard keuangan | 01/08/09/12/13, jadwal dari konfigurasi | not started |
+| 14 | Dashboard keuangan | 01/08/09/12/13, jadwal dari konfigurasi | blocked/partial: ringkasan, filter, grafik dan transaksi tersedia; jadwal resmi menunggu cutoff dan saldo awal disetujui |
 | 15 | Unduhan riwayat, Excel/PDF, cetak, salin WhatsApp | 08/13, format T-05 dan paket kompatibel | not started |
 | 16 | Backup dan restore | 02/08, infrastruktur T-06/08 dan target restore terisolasi | not started |
 | 17 | Bukti, impor, backup otomatis dan pengingat opsional | Pilihan eksplisit pengguna dan modul terkait, T-03/04 untuk histori | not started |
@@ -488,3 +488,23 @@ File dibuat: `app/Services/ReportService.php`, `app/Livewire/ReportOverview.php`
 - `php vendor/bin/pint --dirty`, `php artisan view:cache`, `npm.cmd run build`, `php artisan route:list --path=laporan` dan `git diff --check` berhasil. Tidak ada perintah migration lokal yang diperlukan.
 
 QA manual: login admin, buka ketiga mode rekap pada laptop dan HP. Pilih periode Jumat tersimpan dan pastikan ledger hidup, final/draft dan status perlu revisi terpisah. Pilih bulan yang melintasi perubahan tahun serta bulan tanpa transaksi; cocokkan saldo awal/akhir dan detail dengan transaksi sintetis. Periksa pengeluaran dua sumber agar jumlah akun sama dengan induk sekali, dan pemeriksaan terakhir berlabel waktu/status. Dengan baseline belum tersedia, pastikan saldo tulis menyatakan belum tersedia. Sebelum laporan resmi dipakai, selesaikan keputusan Tahap 11 (terutama Q-04/05/08/09/10 dan T-02), finalisasi/versi resmi serta UAT manual.
+
+## Tahap 14 — Dashboard keuangan
+
+**Status: blocked/partial pada 26 Desember 2026.** FR-006–015 dan UC-03 telah diimplementasikan untuk data yang tersedia. Saldo aktual dan selisih tetap snapshot pemeriksaan, sedangkan saldo tulis dan statistik berasal dari ledger hidup. Jadwal Jumat resmi belum bisa muncul tanpa `period_cutoff_time`, `report_day=friday`, persetujuan saldo awal, dan keputusan Q-04/05 serta T-02; aplikasi hanya menyimpan usulan cutoff. Tidak ada tanggal jadwal yang dikarang. Status Tahap 11–13 dan blocker produksinya tetap berlaku.
+
+### Implementasi
+
+- `DashboardService` memakai `FinancialService::balanceBefore` untuk saldo tulis dari waktu efektif saldo awal sampai waktu sekarang dalam WIB dan `ReportService::month` untuk statistik bulan terpilih. Batas bulan menggunakan interval UTC hasil konversi kalender WIB. Tanpa saldo dasar efektif tunggal, hanya nilai saldo yang dinyatakan belum tersedia; arus transaksi tetap ditampilkan. Nominal tetap string desimal/BCMath, tanpa float atau JavaScript Number.
+- Snapshot pemeriksaan terakhir diambil dari versi final/draft lengkap yang memiliki waktu, saldo aktual dan selisih. Status draft/final/perlu revisi serta tanggal pemeriksaan terlihat. Grafik selisih memakai `DifferenceHistoryService` sehingga hanya satu final berlaku per Jumat, tidak menjumlahkan selisih dan tidak mengubah angka historis. Grafik arus bulanan memindai transaksi aktif dalam satu rentang UTC berindeks, mengelompokkan menurut bulan WIB, dan tidak menghitung transaksi batal.
+- Lima transaksi aktif terbaru menggunakan `limit(5)` dan eager loading kategori. Grafik dibuat dengan HTML/CSS berlabel nominal dan arah plus/minus, sehingga tidak mempunyai lifecycle Chart.js atau risiko chart ganda saat navigasi. Filter tahun/bulan divalidasi server; keadaan kosong, saldo dasar belum tersedia, belum diperiksa, jadwal belum disetujui dan perlu revisi mempunyai pesan tersendiri. Halaman tetap di route admin yang memakai `auth` dan `EnsureActiveAdministrator`.
+
+### File dan verifikasi
+
+File dibuat: `app/Services/DashboardService.php`, `app/Http/Controllers/DashboardController.php`, `tests/Feature/DashboardTest.php`. File diubah: `resources/views/dashboard.blade.php`, `resources/css/app.css`, `routes/web.php`, `tests/Feature/AdminShellTest.php`, dan dokumen ini. Tidak ada migration, dependency, seeder, atau perubahan schema/data aplikasi.
+
+- `php artisan test --filter='DashboardTest|AdminShellTest' --compact`: **6 test, 95 assertion** lulus. `php artisan test --compact` setelah seluruh perubahan akhir: **78 test, 724 assertion** lulus pada konfigurasi PHPUnit SQLite `:memory:` terpisah. Cakupan FT-25, otorisasi guest/admin, batas WIB lintas bulan, saldo dan arus sesuai `ReportService`, transaksi batal, status final/perlu revisi, draft terpisah dari grafik final, nol eksplisit, cutoff usulan, filter tidak valid, keadaan kosong dan satu markup per grafik.
+- `vendor/bin/pint --dirty` dan pemformatan ulang file PHP terkait: berhasil. `npm.cmd run build`: berhasil dengan Vite 7.3.8, 62 modul; stylesheet dan JavaScript terbangun. Grafik dashboard tidak menambah dependency atau instance JavaScript. Percobaan memasang Chart.js lewat npm tidak menghasilkan perubahan paket karena proses unduhan tidak merespons dan dihentikan; grafik HTML/CSS tetap memenuhi tampilan serta tidak memiliki instance yang perlu dibersihkan.
+- Uji manual responsif dan pengukuran NFR-009/010 pada volume serta perangkat target belum dilakukan. Database MySQL aplikasi tidak disentuh; test khusus dashboard berjalan pada SQLite `:memory:` dan tidak menguji locking karena halaman hanya baca.
+
+QA manual: login admin, buka dashboard pada desktop dan HP. Cocokkan saldo tulis dengan ledger, jumlah bulan dengan rekap bulanan, serta transaksi terbaru dengan riwayat. Periksa label waktu/status snapshot, tampilan tanpa pemeriksaan, tahun tanpa transaksi, filter bulan, dan status perlu revisi. Periksa bahwa usulan cutoff tidak menghasilkan jadwal resmi. Setelah keputusan bisnis disetujui dan konfigurasi resmi tersedia, uji ulang jadwal Jumat serta performa pada data yang mewakili pemakaian nyata. Tahap 15 belum dikerjakan.

@@ -6,7 +6,6 @@ use App\Models\User;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
@@ -15,19 +14,14 @@ class AdminShellTest extends TestCase
 {
     public function test_authenticated_dashboard_has_only_working_links(): void
     {
-        $queries = [];
-        DB::listen(function ($query) use (&$queries) {
-            $queries[] = $query->sql;
-        });
+        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
         $this->withoutVite();
         $this->actingAs(new User(['name' => 'Admin test']));
         auth()->user()->is_active = true;
 
         $response = $this->get(route('dashboard'));
-        $response->assertOk()->assertSee('Saldo pembukuan')->assertSee('Saldo aktual terakhir')
-            ->assertSee('Riwayat belum tersedia')->assertDontSee('Rp');
-
-        $this->assertSame([], $queries);
+        $response->assertOk()->assertSee('Saldo tulis terkini')->assertSee('Saldo aktual terakhir')
+            ->assertSee('Belum diperiksa')->assertSee('Belum ada transaksi aktif.');
 
         $html = new DOMDocument;
         $html->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
