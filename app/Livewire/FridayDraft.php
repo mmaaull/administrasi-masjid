@@ -175,6 +175,6 @@ class FridayDraft extends Component
             'accounts' => FundAccount::query()->where('type', 'bank')->orderBy('name')->get(),
             'reports' => WeeklyReportVersion::query()->with('report')
                 ->orderByDesc('created_at')->paginate(10),
-        ]);
+        ])->layout('layouts.admin', ['title' => 'Perhitungan Jumat']);
     }
 }

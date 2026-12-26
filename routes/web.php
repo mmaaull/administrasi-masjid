@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAdministrator;
@@ -32,7 +33,11 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::get('/perhitungan-jumat', FridayDraft::class)->name('friday.drafts');
     Route::get('/riwayat-selisih', DifferenceHistory::class)->name('difference.history');
     Route::get('/laporan/{mode}', ReportOverview::class)->whereIn('mode', ['mingguan', 'bulanan', 'tahunan'])->name('reports.index');
+    Route::get('/laporan/{mode}/keluaran/{format}', [ExportController::class, 'report'])
+        ->whereIn('mode', ['mingguan', 'bulanan', 'tahunan'])->whereIn('format', ['preview', 'xlsx', 'pdf', 'print'])->name('reports.export');
     Route::get('/riwayat-transaksi', TransactionHistory::class)->name('transactions.history');
+    Route::get('/riwayat-transaksi/keluaran/{format}', [ExportController::class, 'history'])
+        ->whereIn('format', ['preview', 'xlsx', 'pdf', 'print'])->name('transactions.export');
     Route::get('/riwayat-aktivitas', AuditHistory::class)->name('audit.history');
     Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');
     Route::post('/pengaturan/identitas', [MosqueSettingsController::class, 'identity'])->name('settings.identity');

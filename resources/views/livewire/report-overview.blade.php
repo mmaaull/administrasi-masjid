@@ -17,6 +17,17 @@
         @if ($error) <p class="field-error" role="alert">{{ $error }}</p> @endif
     </section>
     @if ($summary)
+        @php $exportParams = $mode === 'mingguan' ? ['report' => $summary['report']->id] : ['year' => $year, 'month' => $month]; @endphp
+        <section class="balance-card page-section" aria-labelledby="report-export-title">
+            <h2 id="report-export-title">Keluaran pembukuan hidup</h2>
+            <p>Pratinjau, unduhan dan teks WhatsApp dibuat dari pembukuan hidup saat diminta. Pilih versi tersimpan di bawah untuk keluaran snapshot Jumat.</p>
+            <div class="form-actions">
+                <a class="ui-button secondary" href="{{ route('reports.export', ['mode' => $mode, 'format' => 'preview', ...$exportParams]) }}">Pratinjau dan salin WhatsApp</a>
+                <a class="ui-button secondary" href="{{ route('reports.export', ['mode' => $mode, 'format' => 'xlsx', ...$exportParams]) }}">Unduh Excel</a>
+                <a class="ui-button secondary" href="{{ route('reports.export', ['mode' => $mode, 'format' => 'pdf', ...$exportParams]) }}">Unduh PDF</a>
+                <a class="ui-button secondary" href="{{ route('reports.export', ['mode' => $mode, 'format' => 'print', ...$exportParams]) }}">Cetak</a>
+            </div>
+        </section>
         <section class="balance-card page-section" aria-labelledby="report-summary-title">
             <h2 id="report-summary-title">Ringkasan pembukuan hidup</h2>
             <p>Interval UTC [{{ $summary['start_utc'] }}, {{ $summary['end_utc'] }}){{ $mode !== 'mingguan' ? ' · Kalender WIB '.$summary['calendar_start_wib'].' hingga sebelum '.$summary['calendar_end_exclusive_wib'] : ' · Batas draft/laporan Jumat yang tersimpan' }}.</p>
@@ -35,11 +46,11 @@
                 <h2 id="weekly-versions-title">Versi Jumat {{ $summary['report']->report_date->format('d-m-Y') }}</h2>
                 @if ($summary['final'])
                     @php $final = $summary['final']; @endphp
-                    <div class="report-version"><strong>Final berlaku · versi {{ $final->version_number }}{{ $summary['report']->needs_revision ? ' · Perlu revisi' : '' }}</strong><p>Saldo tulis akhir tersimpan: {{ $final->closing_book_balance !== null ? \App\Support\Rupiah::format($final->closing_book_balance) : 'Belum tersedia' }}. Aktual diperiksa: {{ $final->actual_balance !== null ? \App\Support\Rupiah::format($final->actual_balance) : 'Belum tersedia' }}. Selisih: {{ $final->difference !== null ? \App\Support\Rupiah::format($final->difference) : 'Belum tersedia' }}.</p><p>Waktu pemeriksaan: {{ $final->counted_at ? $final->counted_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i').' WIB' : 'Belum tercatat' }}.</p><a href="{{ route('friday.drafts', ['inspect' => $final->id]) }}">Tinjau snapshot final</a></div>
+                    <div class="report-version"><strong>Final berlaku · versi {{ $final->version_number }}{{ $summary['report']->needs_revision ? ' · Perlu revisi' : '' }}</strong><p>Saldo tulis akhir tersimpan: {{ $final->closing_book_balance !== null ? \App\Support\Rupiah::format($final->closing_book_balance) : 'Belum tersedia' }}. Aktual diperiksa: {{ $final->actual_balance !== null ? \App\Support\Rupiah::format($final->actual_balance) : 'Belum tersedia' }}. Selisih: {{ $final->difference !== null ? \App\Support\Rupiah::format($final->difference) : 'Belum tersedia' }}.</p><p>Waktu pemeriksaan: {{ $final->counted_at ? $final->counted_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i').' WIB' : 'Belum tercatat' }}.</p><a href="{{ route('friday.drafts', ['inspect' => $final->id]) }}">Tinjau snapshot final</a> · <a href="{{ route('reports.export', ['mode' => 'mingguan', 'format' => 'preview', 'report' => $summary['report']->id, 'version' => $final->id]) }}">Keluaran versi final</a></div>
                 @else <p>Belum ada versi final yang berlaku untuk periode ini.</p> @endif
                 @if ($summary['draft'])
                     @php $draft = $summary['draft']; @endphp
-                    <div class="report-version"><strong>Draft uji · versi {{ $draft->version_number }} · belum disetujui</strong><p>Saldo tulis tersimpan: {{ $draft->closing_book_balance !== null ? \App\Support\Rupiah::format($draft->closing_book_balance) : 'Belum tersedia' }}. Aktual diperiksa: {{ $draft->actual_balance !== null ? \App\Support\Rupiah::format($draft->actual_balance) : 'Belum tersedia' }}.</p><p>Waktu pemeriksaan: {{ $draft->counted_at ? $draft->counted_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i').' WIB' : 'Belum tercatat' }}.</p><a href="{{ route('friday.drafts', ['inspect' => $draft->id]) }}">Tinjau draft</a></div>
+                    <div class="report-version"><strong>Draft uji · versi {{ $draft->version_number }} · belum disetujui</strong><p>Saldo tulis tersimpan: {{ $draft->closing_book_balance !== null ? \App\Support\Rupiah::format($draft->closing_book_balance) : 'Belum tersedia' }}. Aktual diperiksa: {{ $draft->actual_balance !== null ? \App\Support\Rupiah::format($draft->actual_balance) : 'Belum tersedia' }}.</p><p>Waktu pemeriksaan: {{ $draft->counted_at ? $draft->counted_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i').' WIB' : 'Belum tercatat' }}.</p><a href="{{ route('friday.drafts', ['inspect' => $draft->id]) }}">Tinjau draft</a> · <a href="{{ route('reports.export', ['mode' => 'mingguan', 'format' => 'preview', 'report' => $summary['report']->id, 'version' => $draft->id]) }}">Keluaran draft</a></div>
                 @else <p>Belum ada draft terbuka untuk periode ini.</p> @endif
             </section>
         @else

@@ -13,6 +13,12 @@
         </div>
         <p><strong>Total masuk aktif: +{{ \App\Support\Rupiah::format($incomeTotal) }}</strong></p>
         <p><strong>Total keluar aktif: −{{ \App\Support\Rupiah::format($expenseTotal) }}</strong></p>
+        @php $exportFilters = ['search' => $search, 'type' => $typeFilter, 'status' => $statusFilter, 'category' => $categoryFilter, 'account' => $accountFilter, 'from' => $from, 'until' => $until]; @endphp
+        <div class="form-actions">
+            <a class="ui-button secondary" href="{{ route('transactions.export', ['format' => 'preview', ...$exportFilters]) }}">Pratinjau unduhan sesuai filter</a>
+            <a class="ui-button secondary" href="{{ route('transactions.export', ['format' => 'xlsx', ...$exportFilters]) }}">Unduh Excel sesuai filter</a>
+            <a class="ui-button secondary" href="{{ route('transactions.export', ['format' => 'pdf', ...$exportFilters]) }}">Unduh PDF sesuai filter</a>
+        </div>
     </section>
     @if ($detail)
         <section class="balance-card page-section" aria-labelledby="history-detail-title">
