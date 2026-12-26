@@ -1,7 +1,6 @@
 @php
     $groups = [
         'Perhitungan' => [],
-        'Laporan' => ['Rekap Mingguan', 'Rekap Bulanan', 'Rekap Tahunan'],
         'Sistem' => ['Backup'],
     ];
 @endphp
@@ -15,6 +14,11 @@
     <a class="dashboard-link" href="{{ route('audit.history') }}" @if(request()->routeIs('audit.history')) aria-current="page" @endif>Riwayat aktivitas</a>
     <a class="dashboard-link" href="{{ route('friday.drafts') }}" @if(request()->routeIs('friday.drafts')) aria-current="page" @endif>Perhitungan Jumat</a>
     <a class="dashboard-link" href="{{ route('difference.history') }}" @if(request()->routeIs('difference.history')) aria-current="page" @endif>Riwayat Plus/Minus</a>
+    <details class="menu-group" open><summary>Laporan <x-ui.icon name="chevron" /></summary><ul>
+        @foreach (['mingguan' => 'Rekap Mingguan', 'bulanan' => 'Rekap Bulanan', 'tahunan' => 'Rekap Tahunan'] as $mode => $label)
+            <li><a href="{{ route('reports.index', $mode) }}" @if(request()->routeIs('reports.index') && request()->route('mode') === $mode) aria-current="page" @endif>{{ $label }}</a></li>
+        @endforeach
+    </ul></details>
     @foreach ($groups as $group => $items)
         @if ($items === []) @continue @endif
         <details class="menu-group" @if($loop->first || $group === 'Perhitungan') open @endif>

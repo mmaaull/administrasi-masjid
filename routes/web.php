@@ -10,6 +10,7 @@ use App\Livewire\ExpenseManager;
 use App\Livewire\FridayDraft;
 use App\Livewire\IncomeManager;
 use App\Livewire\MasterData;
+use App\Livewire\ReportOverview;
 use App\Livewire\TransactionHistory;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,7 @@ Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->g
     Route::get('/pengeluaran', ExpenseManager::class)->name('expense.index');
     Route::get('/perhitungan-jumat', FridayDraft::class)->name('friday.drafts');
     Route::get('/riwayat-selisih', DifferenceHistory::class)->name('difference.history');
+    Route::get('/laporan/{mode}', ReportOverview::class)->whereIn('mode', ['mingguan', 'bulanan', 'tahunan'])->name('reports.index');
     Route::get('/riwayat-transaksi', TransactionHistory::class)->name('transactions.history');
     Route::get('/riwayat-aktivitas', AuditHistory::class)->name('audit.history');
     Route::get('/pengaturan', [MosqueSettingsController::class, 'index'])->name('settings.index');

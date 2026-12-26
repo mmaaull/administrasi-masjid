@@ -96,8 +96,8 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 09 | FinancialService dan ReconciliationService | 03/05–07 untuk query ledger. Rumus murni dapat diuji dengan fixture BAB 6. | blocked/partial: kalkulasi dan query preview lulus; mode resmi menunggu keputusan |
 | 10 | Draft pemeriksaan Jumat | 04–07/09, konfigurasi periode dan pemisahan draft uji | blocked/partial: draft uji tersedia, laporan resmi menunggu keputusan |
 | 11 | Finalisasi, snapshot dan revisi | 08–10, baseline dan seluruh keputusan yang memengaruhi angka, terutama Q-04/05/08/10. Perlu uji concurrency MySQL. | blocked/partial: review dan proteksi tersedia; pengesahan resmi menunggu keputusan |
-| 12 | Riwayat plus/minus | 11 untuk sumber versi final, 17 hanya jika legacy dipilih | not started |
-| 13 | Rekap mingguan, bulanan, tahunan | 05/09/11, batas kalender WIB dan identitas versi resmi | not started |
+| 12 | Riwayat plus/minus | 11 untuk sumber versi final, 17 hanya jika legacy dipilih | blocked/partial: UI baca saja siap, final resmi menunggu Tahap 11 |
+| 13 | Rekap mingguan, bulanan, tahunan | 05/09/11, batas kalender WIB dan identitas versi resmi | blocked/partial: rekap ledger dan UI tersedia; final resmi menunggu Tahap 11 |
 | 14 | Dashboard keuangan | 01/08/09/12/13, jadwal dari konfigurasi | not started |
 | 15 | Unduhan riwayat, Excel/PDF, cetak, salin WhatsApp | 08/13, format T-05 dan paket kompatibel | not started |
 | 16 | Backup dan restore | 02/08, infrastruktur T-06/08 dan target restore terisolasi | not started |
@@ -447,3 +447,44 @@ File dibuat: `app/Services/WeeklyReportService.php`, `app/Services/LedgerReportL
 - Regresi MySQL pemasukan/pengeluaran setelah lock: `php vendor/bin/phpunit tests/Integration/IncomeMysqlTest.php tests/Integration/ExpenseMysqlTest.php --do-not-cache-result` lulus **2 test, 27 assertion**. Pint, cache Blade dan build Vite berhasil. Tidak ada perintah migration lokal yang perlu dijalankan.
 
 QA manual: login admin, buka daftar versi Jumat, tinjau draft atau versi lama sintetis, periksa label status, waktu pemeriksaan, rincian child dan perbandingan ledger hidup pada desktop/HP. Koreksi tanggal atau batalkan transaksi sintetis pada database uji, lalu pastikan versi tersimpan tetap sama dan final terdampak bertanda perlu revisi. Jangan menguji finalisasi dengan data resmi. Untuk menyelesaikan Tahap 11, sahkan Q-01–10 yang memengaruhi angka (terutama cutoff Q-04/05, QRIS Q-09, dan revisi Q-10), mekanisme selisih Q-08 dan baseline T-02; setelah itu implementasikan finalisasi atomik, snapshot item, draft revisi beralasan, supersede terkoordinasi dan uji race/stale end-to-end pada MySQL uji.
+
+## Tahap 12 — Riwayat plus/minus
+
+**Status: blocked/partial pada 26 Desember 2026.** FR-060–064, UC-10 dan BR-041–046 diwujudkan sebagai tampilan baca saja untuk versi `final` yang berlaku. Tahap 11 belum dapat menerbitkan final resmi karena keputusan BAB 7 dan saldo awal efektif belum disetujui; halaman kosong secara jujur bila belum ada final. Data legacy tidak diimpor atau dicampur sampai Tahap 17 dipilih. Selisih bukan laba/rugi dan tidak dijumlahkan antarpekan.
+
+### Implementasi
+
+- `/riwayat-selisih` dilindungi auth administrator aktif. Daftar memakai satu versi final yang berlaku per periode, filter rentang tanggal Jumat WIB, pagination 10 baris, status perlu revisi, waktu pemeriksaan dan label plus/minus/seimbang. Final dengan `difference = NULL` tampil sebagai belum tersedia, bukan nol. Draft dan superseded tidak menjadi pekan tambahan.
+- Grafik batang server-rendered menampilkan maksimal 24 Jumat terbaru dari filter, memakai panjang batang yang dihitung BCMath dari string desimal. Warna disertai tanda dan teks; tidak ada JavaScript Number sebagai sumber hasil finansial. Chart.js belum terpasang dan tidak diperlukan untuk grafik responsif ini. Tanggal kosong tidak diisi dengan titik nol.
+- Detail periode memperlihatkan versi final dan superseded dari Jumat yang sama, catatan selisih, alasan revisi dan tautan ke rincian snapshot versi pada halaman Jumat. Catatan versi final tidak dapat diedit; penambahan alasan mengikuti draft revisi setelah Q-10 disetujui.
+
+### File dan verifikasi
+
+File dibuat: `app/Services/DifferenceHistoryService.php`, `app/Livewire/DifferenceHistory.php`, `resources/views/livewire/difference-history.blade.php`, `tests/Feature/DifferenceHistoryTest.php`, `tests/Integration/DifferenceHistoryMysqlTest.php`. File diubah: `routes/web.php`, `resources/views/components/admin/navigation.blade.php`, `app/Livewire/FridayDraft.php` (tautan inspect versi), `resources/css/app.css`, `tests/Feature/AdminShellTest.php`, dan dokumen ini. Tidak ada migration, seeder atau dependency baru; MySQL aplikasi tidak dimutasi.
+
+- `php vendor/bin/phpunit --do-not-cache-result` lulus **70 test, 627 assertion** pada SQLite `:memory:` terverifikasi. FT-21 meliputi plus `+100,01`, minus `−0,99`, nol eksplisit, NULL sebagai belum tersedia, filter, pagination, detail versi lama, status perlu revisi, data kosong, dan akses tamu.
+- `php vendor/bin/phpunit tests/Integration/DifferenceHistoryMysqlTest.php --do-not-cache-result` lulus **1 test, 9 assertion** pada MySQL uji terisolasi `administrasi_masjid_stage03_test`, dengan data sintetis dalam transaksi yang di-rollback. Query tanggal dan pilihan satu final aktif teruji.
+- Pint, `npm.cmd run build`, `php artisan view:cache`, `php artisan route:list --path=riwayat-selisih` dan `git diff --check` berhasil. Tidak ada migration yang perlu dijalankan.
+
+QA manual: masuk sebagai admin, buka Riwayat Plus/Minus pada HP/laptop. Bila belum ada final, pastikan empty state muncul tanpa angka dummy. Pada database uji sintetis, tampilkan pekan plus, minus dan nol; periksa grafik, filter, pagination, status perlu revisi, detail versi superseded dan tautan snapshot. Pastikan satu Jumat hanya satu baris dan catatan final tidak dapat diedit. Tahap 13 belum dikerjakan saat catatan Tahap 12 ini ditulis.
+
+## Tahap 13 — Rekap mingguan, bulanan dan tahunan
+
+**Status: blocked/partial pada 26 Desember 2026.** FR-065–069, UC-11–13 dan BR-056–059 tersedia untuk pembukuan hidup serta versi pemeriksaan yang sudah ada. Tahap 11 belum dapat membuat final resmi karena keputusan Q dan saldo awal belum disahkan, sehingga rekap mingguan menampilkan status final/draft yang benar tanpa mengklaim draft sebagai laporan resmi. Bulanan dan tahunan tetap bisa menampilkan arus transaksi aktif dengan label provisional; saldo tulis hanya muncul bila saldo dasar efektif tunggal tersedia. Tahap 14 tidak dikerjakan.
+
+### Implementasi
+
+- `ReportService` memakai `FinancialService::previewPeriod` untuk saldo awal/akhir ledger dalam interval `[start, end)`; kalender bulan/tahun dibentuk pada tengah malam Asia/Jakarta lalu dikonversi ke UTC. Tidak ada penjumlahan saldo mingguan, tabel rekap bulanan/tahunan baru, atau Google Sheets API. Jika baseline tidak tersedia, arus masuk/keluar tetap berasal dari transaksi aktif dan saldo awal/akhir diberi label belum tersedia.
+- Pengelompokan kategori memakai `transactions.report_group` saat transaksi dicatat dan nama kategori master terkini ditandai sebagai label saat ini. Total kategori dihitung sekali dari nominal induk. Rincian akun memakai tujuan pemasukan atau sumber pengeluaran; pengeluaran gabungan dibagi menurut `expense_allocations`, sedangkan total pengeluaran pembukuan tetap memakai induk satu kali. Semua penjumlahan menggunakan string desimal/BCMath. Detail transaksi aktif berhalaman 10 baris dengan waktu WIB.
+- `/laporan/mingguan` memilih periode Jumat yang tersimpan, lalu memisahkan saldo tulis ledger hidup dari snapshot final berlaku, draft uji, dan penanda perlu revisi. Versi final/draft menampilkan waktu pemeriksaan serta tautan rincian snapshot. Tanpa periode tersimpan, pilihan kosong dijelaskan dan tidak dibuat cutoff tersirat.
+- `/laporan/bulanan` dan `/laporan/tahunan` memakai filter kalender WIB. Pemeriksaan aktual dan selisih terakhir diambil dari versi final/draft lengkap dengan `counted_at` di dalam periode, tanggal, dan status; bila tidak ada tampil belum tersedia. Snapshot ini tidak disebut saldo real-time. Tabel ringkasan, kategori, akun dan detail menggunakan layout responsif yang bisa menjadi sumber tahap export berikutnya, tetapi export belum diimplementasikan.
+
+### File dan verifikasi
+
+File dibuat: `app/Services/ReportService.php`, `app/Livewire/ReportOverview.php`, `resources/views/livewire/report-overview.blade.php`, `tests/Feature/ReportOverviewTest.php`, `tests/Integration/ReportOverviewMysqlTest.php`. File diubah: `routes/web.php`, `resources/views/components/admin/navigation.blade.php`, `resources/css/app.css`, `tests/Feature/AdminShellTest.php`, dan dokumen ini. Tidak ada migration, seeder, dependency baru, atau perubahan data MySQL aplikasi.
+
+- `php vendor/bin/phpunit --do-not-cache-result` lulus **75 test, 689 assertion** pada SQLite `:memory:` terverifikasi. Cakupan FT-16/19 terkait: batas bulan dan tahun WIB lintas pergantian tahun, transaksi tepat cutoff, pembatalan, split expense sekali, bulan/tahun tanpa transaksi, saldo berantai dari ledger, koreksi periode lama dengan snapshot final tidak berubah, draft versus final versus ledger, pemeriksaan terakhir, baseline kosong, filter tidak valid dan auth.
+- `php vendor/bin/phpunit tests/Integration/ReportOverviewMysqlTest.php tests/Integration/DifferenceHistoryMysqlTest.php --do-not-cache-result` lulus **2 test, 24 assertion** pada MySQL uji `administrasi_masjid_stage03_test`. Seluruh data sintetis dibuat dalam transaksi dan di-rollback; batas WIB/UTC, DECIMAL, alokasi split dan riwayat final terverifikasi pada MySQL.
+- `php vendor/bin/pint --dirty`, `php artisan view:cache`, `npm.cmd run build`, `php artisan route:list --path=laporan` dan `git diff --check` berhasil. Tidak ada perintah migration lokal yang diperlukan.
+
+QA manual: login admin, buka ketiga mode rekap pada laptop dan HP. Pilih periode Jumat tersimpan dan pastikan ledger hidup, final/draft dan status perlu revisi terpisah. Pilih bulan yang melintasi perubahan tahun serta bulan tanpa transaksi; cocokkan saldo awal/akhir dan detail dengan transaksi sintetis. Periksa pengeluaran dua sumber agar jumlah akun sama dengan induk sekali, dan pemeriksaan terakhir berlabel waktu/status. Dengan baseline belum tersedia, pastikan saldo tulis menyatakan belum tersedia. Sebelum laporan resmi dipakai, selesaikan keputusan Tahap 11 (terutama Q-04/05/08/09/10 dan T-02), finalisasi/versi resmi serta UAT manual.
