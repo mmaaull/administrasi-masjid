@@ -240,7 +240,9 @@ class BackupService
             $manifest = is_string($json) ? json_decode($json, true) : null;
             if (! is_array($manifest) || ! in_array($manifest['format_version'] ?? null, [1, 2], true)
                 || ($manifest['driver'] ?? null) !== 'mysql'
+                || ! is_string($manifest['sql_sha256'] ?? null)
                 || ! preg_match('/\A[a-f0-9]{64}\z/', $manifest['sql_sha256'] ?? '')
+                || ! is_string($manifest['database'] ?? null)
                 || ! preg_match('/\A[a-zA-Z0-9_]+\z/', $manifest['database'] ?? '')
                 || ! is_string($manifest['created_at_utc'] ?? null)
                 || ! preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)\z/', $manifest['created_at_utc'])

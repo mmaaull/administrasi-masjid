@@ -9,6 +9,7 @@ use App\Http\Controllers\MosqueSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TransactionAttachmentController;
 use App\Http\Middleware\EnsureActiveAdministrator;
+use App\Http\Middleware\PreventPrivateCaching;
 use App\Livewire\AuditHistory;
 use App\Livewire\DifferenceHistory;
 use App\Livewire\ExpenseManager;
@@ -24,7 +25,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:30,1')->name('login.store');
 });
 
-Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session'])->group(function () {
+Route::middleware(['auth', EnsureActiveAdministrator::class, 'auth.session', PreventPrivateCaching::class])->group(function () {
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::view('/profil', 'profile')->name('profile.edit');
     Route::patch('/profil', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');

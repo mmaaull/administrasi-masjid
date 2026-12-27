@@ -80,6 +80,19 @@ class ExportTest extends TestCase
         $this->get(route('transactions.export', ['format' => 'preview', 'from' => '2030-02-20', 'until' => '2030-02-01']))->assertSessionHasErrors();
     }
 
+    public function test_large_export_requires_narrower_filter_before_rendering_file(): void
+    {
+        $this->admin();
+        $this->transaction('income', '2030-02-01 00:00:00', '1.00', 'Baris A');
+        $this->transaction('income', '2030-02-02 00:00:00', '2.00', 'Baris B');
+        config(['export.max_rows' => 1]);
+        $this->get(route('transactions.export', ['format' => 'xlsx']))->assertSessionHasErrors('filter');
+        $this->get(route('reports.export', ['mode' => 'bulanan', 'format' => 'pdf', 'year' => 2030, 'month' => 2]))
+            ->assertSessionHasErrors('filter');
+        $this->get(route('transactions.export', ['format' => 'preview', 'from' => '2030-02-01', 'until' => '2030-02-01']))
+            ->assertOk()->assertSee('Baris A')->assertDontSee('Baris B');
+    }
+
     public function test_calendar_preview_pdf_xlsx_and_formula_injection(): void
     {
         $this->admin();

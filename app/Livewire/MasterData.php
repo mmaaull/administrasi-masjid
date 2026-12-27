@@ -22,7 +22,9 @@ class MasterData extends Component
     public string $search = '';
 
     public string $filter = '';
+
     public string $typeFilter = '';
+
     public string $statusReason = '';
 
     public array $form = [];

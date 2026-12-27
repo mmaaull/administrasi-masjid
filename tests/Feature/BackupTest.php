@@ -131,4 +131,20 @@ class BackupTest extends TestCase
             ->assertRedirect()->assertSessionHas('error');
         $this->assertSame(['restore_preflight_failed', 'backup_verify_failed'], AuditLog::query()->orderBy('id')->pluck('action')->all());
     }
+
+    public function test_malformed_manifest_types_are_rejected_without_server_error(): void
+    {
+        $this->admin();
+        $id = $this->archive();
+        $path = $this->backupDir.DIRECTORY_SEPARATOR.$id;
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $manifest = json_decode($zip->getFromName('manifest.json'), true);
+        $manifest['sql_sha256'] = ['unexpected' => 'array'];
+        $zip->addFromString('manifest.json', json_encode($manifest));
+        $zip->close();
+        $this->post(route('backup.verify', $id), ['password' => 'password', 'confirmation' => 'PERIKSA ARSIP'])
+            ->assertRedirect()->assertSessionHas('error');
+        $this->assertSame('backup_verify_failed', AuditLog::query()->firstOrFail()->action);
+    }
 }

@@ -31,6 +31,7 @@ class ExportController extends Controller
         if ($format === 'xlsx') {
             $response = Excel::download(new ReportSpreadsheet($data), $data['filename'].'.xlsx');
             $response->headers->set('Cache-Control', 'private, no-store');
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
 
             return $response;
         }
@@ -38,12 +39,15 @@ class ExportController extends Controller
             $pdf = Pdf::loadView('exports.report', ['data' => $data, 'isPdf' => true, 'whatsapp' => ''])
                 ->setPaper('a4', 'portrait');
 
-            return $pdf->download($data['filename'].'.pdf')->header('Cache-Control', 'private, no-store');
+            return $pdf->download($data['filename'].'.pdf')
+                ->header('Cache-Control', 'private, no-store')
+                ->header('X-Content-Type-Options', 'nosniff');
         }
 
         return response()->view('exports.report', [
             'data' => $data, 'isPdf' => false, 'whatsapp' => $service->whatsapp($data),
             'printMode' => $format === 'print',
-        ])->header('Cache-Control', 'private, no-store');
+        ])->header('Cache-Control', 'private, no-store')
+            ->header('X-Content-Type-Options', 'nosniff');
     }
 }

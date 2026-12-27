@@ -54,8 +54,10 @@ class ExportService
             if ($mode !== 'mingguan') {
                 throw ValidationException::withMessages(['version' => 'Versi hanya berlaku untuk laporan Jumat.']);
             }
-            $version = WeeklyReportVersion::query()->with(['items', 'cashCounts', 'bankCounts.adjustments'])
+            $version = WeeklyReportVersion::query()->with(['cashCounts', 'bankCounts.adjustments'])
                 ->where('weekly_report_id', $summary['report']->id)->findOrFail((int) $data['version']);
+            $this->assertRowLimit($version->items()->count());
+            $version->load('items');
         }
 
         $inspection = $version ?? $summary['last_inspection'] ?? null;
@@ -118,6 +120,7 @@ class ExportService
             'from' => $data['from'] ?? '', 'until' => $data['until'] ?? '',
         ];
         $query = $this->transactions->filteredQuery($data['type'] ?? 'all', $filters);
+        $this->assertRowLimit((clone $query)->count());
         $income = $this->transactions->activeTotal((clone $query)->where('type', 'income'));
         $expense = $this->transactions->activeTotal((clone $query)->where('type', 'expense'));
         $rows = $query->with(['category', 'sourceAccount', 'destinationAccount', 'expenseAllocations.fundAccount'])
@@ -227,7 +230,10 @@ class ExportService
 
     private function reportRows(array $summary): array
     {
-        return $this->reports->detailQuery($summary['start_utc'], $summary['end_utc'])
+        $query = $this->reports->detailQuery($summary['start_utc'], $summary['end_utc']);
+        $this->assertRowLimit((clone $query)->count());
+
+        return $query
             ->orderByDesc('transaction_at')->orderByDesc('id')->get()->map(fn ($item) => [
                 'date' => $item->transaction_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i'),
                 'code' => $item->transaction_code,
@@ -237,6 +243,14 @@ class ExportService
                 'amount' => $item->amount,
                 'status' => 'Aktif',
             ])->all();
+    }
+
+    private function assertRowLimit(int $count): void
+    {
+        $limit = max(1, (int) config('export.max_rows'));
+        if ($count > $limit) {
+            throw ValidationException::withMessages(['filter' => "Hasil memiliki $count baris; persempit periode atau filter hingga maksimal $limit baris untuk keluaran."]);
+        }
     }
 
     private function differenceRows(string $from, string $until): array

@@ -68,8 +68,8 @@ class MosqueSettingsTest extends TestCase
         $this->assertSame('2030-12-19 17:00:00', $previous['period_start_at']);
         $this->assertCount(2, $periods->generate('2030-12-27', '2031-01-03', '00:00'));
         $this->assertSame('2030-12-26 17:00:00', $periods->friday('2031-01-03', '00:00')['period_start_at']);
-        $this->assertTrue('2030-12-26 17:00:00' >= $january['period_start_at'] && '2030-12-26 17:00:00' < $january['period_end_at']);
-        $this->assertFalse('2031-01-02 17:00:00' >= $january['period_start_at'] && '2031-01-02 17:00:00' < $january['period_end_at']);
+        $this->assertTrue($january['period_start_at'] <= '2030-12-26 17:00:00' && $january['period_end_at'] > '2030-12-26 17:00:00');
+        $this->assertFalse($january['period_start_at'] <= '2031-01-02 17:00:00' && $january['period_end_at'] > '2031-01-02 17:00:00');
         $this->expectException(ValidationException::class);
         $periods->friday('2031-01-02', '00:00');
     }
