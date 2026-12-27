@@ -103,7 +103,7 @@ T-02 (saldo awal dan waktu efektif) dibutuhkan untuk ledger resmi. T-01/05/10 me
 | 16 | Backup dan restore | 02/08, infrastruktur T-06/08 dan target restore terisolasi | blocked/partial: backup manual, verifikasi, unduh privat dan restore uji berhasil; restore produksi menunggu T-06/08 |
 | 17 | Bukti, impor, backup otomatis dan pengingat opsional | Seluruh opsi dipilih pengguna; T-03/04, T-06/08, cutoff resmi dan migration aplikasi masih perlu dituntaskan | blocked/partial: fitur aman dan test tersedia, impor nyata serta jadwal produksi belum diaktifkan |
 | 18 | QA, keamanan, performa, UAT | Modul inti dan opsi terpilih, MySQL uji, kondisi ukur T-09. Cakupan NFR-001–024, UT-01–19, FT-01–25 sesuai fitur. | blocked/partial: test teknis lulus dan qa-report tersedia; UAT, advisory Composer, keputusan Q/T serta target performa produksi belum selesai |
-| 19 | Panduan deployment dan pemulihan | 16/18, persetujuan keputusan produksi, UAT, hosting dan backup teruji | not started |
+| 19 | Panduan deployment dan pemulihan | 16/18, persetujuan keputusan produksi, UAT, hosting dan backup teruji | blocked/partial: panduan dan checklist NO-GO tersedia; persetujuan, UAT, hosting dan restore file belum lengkap |
 
 ### Verifikasi yang dijalankan
 
@@ -593,3 +593,21 @@ File dibuat: `docs/qa-report.md`, `config/export.php`, `app/Http/Middleware/Prev
 - Migration Tahap 17 tetap **Pending** pada database aplikasi. Tidak ada migration, seed, restore, reset atau penghapusan data pada database aplikasi selama Tahap 18. `schedule:list` masih kosong karena jadwal opsional belum disetujui.
 
 QA manual: lakukan UAT desktop/tablet/HP untuk keyboard/fokus, tampilan responsif, kontras dan semua state; buka XLSX/PDF pada aplikasi nyata, cek cetak dan clipboard; uji HTTPS, cookie sesi, URL langsung bukti/arsip dan document root hosting. Setelah keputusan T-09, ukur waktu halaman/perhitungan pada volume/perangkat/jaringan yang disepakati. Selesaikan keputusan Q/T, migrasi aplikasi yang direview, audit dependency online, serta drill restore database **dan file** di target terisolasi sebelum acceptance produksi.
+
+## Tahap 19 — Persiapan deployment (27 Desember 2026)
+
+**Status: blocked/partial, keputusan rilis NO-GO.** Prasyarat teknis untuk menyusun panduan tersedia, tetapi acceptance produksi Tahap 18 belum selesai: Q-01–10 dan T-01–10 yang memengaruhi penggunaan resmi belum disetujui secara lengkap, BAB 1–7 masih draft, cutoff/baseline resmi belum ada, UAT/target performa belum diterima, hosting T-06 dan kebijakan backup T-08 belum dipilih, audit advisory Composer belum berhasil, serta restore bukti transaksi ke target file terisolasi belum diuji. Finalisasi dan restore produksi tetap dinonaktifkan. Tidak ada deployment, push, migration, backup nyata, restore atau perubahan `.env`.
+
+### Hasil dan traceability
+
+- Dibuat `docs/deployment-guide.md` sebagai panduan hosting Laravel PHP/MySQL generik. Tabel GO/NO-GO mengaitkan keputusan Q/T, BR-001–006/031–055, FR-001–005/057–059/083–084/088/091–092, UC-01/02/07–09/22/23/25, NFR-001–005/009–010/018/022/024 dan FT-01/02/11–18. Panduan mencakup runtime dan lockfile, document root `public`, HTTPS, placeholder env produksi, APP_KEY yang dipertahankan, UTC/WIB, izin storage/cache, file privat, backup di luar project, admin interaktif, log/rotasi, worker/scheduler bersyarat, urutan migration dengan review/backup, smoke test, rollback dan runbook recovery.
+- Audit konfigurasi menunjukkan `config/app.php` memakai UTC, disk `local` berakar di `storage/app/private` dengan `serve=false`, session/cache/queue memakai database, command `admin:create` interaktif, scheduler otomatis hanya mendaftar jika flag/jam disetujui, serta `.gitignore` mengecualikan `.env` dan artefak privat umum. `php artisan migrate:status` masih menunjukkan migration Tahap 17 **Pending** pada DB aplikasi. Tidak ada persetujuan baru yang diasumsikan dari jawaban BAB 7.
+- File dibuat: `docs/deployment-guide.md`. File diubah: `docs/implementation-progress.md`. Tidak ada kode, migration atau dependency baru. Tidak ada perintah produksi yang dijalankan.
+
+### Pemeriksaan aktual
+
+- `php artisan test --compact`: **96 test, 1.363 assertion lulus** pada SQLite uji `:memory:`. `php artisan test tests/Integration --compact`: **9 test, 175 assertion lulus** pada database MySQL uji terisolasi. Hasil ini tidak menggantikan UAT atau restore file/produksi.
+- `composer validate --no-check-publish`, `composer check-platform-reqs` dan `npm.cmd run build` berhasil; Vite 7.3.8 membangun 62 modul dan `public/build/manifest.json`. `php artisan schedule:list` menyatakan tidak ada task terdaftar, sesuai flag default nonaktif.
+- `composer audit --locked --no-interaction --format=summary` gagal memperoleh advisory: koneksi ke Packagist ditolak (curl error 7), dan cache global Composer tidak writable. Status keamanan dependency Composer tetap **tidak diketahui**; tidak boleh dianggap lulus. `git diff --check` berhasil; `git status --short` hanya menampilkan panduan baru dan perubahan dokumen progres.
+
+QA manual sebelum perubahan status GO: pilih hosting dan pastikan PHP web/CLI serta MySQL cocok, domain HTTPS dan document root aman; sahkan Q/T, baseline/cutoff, SRS dan format; review `migrate --pretend` pada target terverifikasi dengan backup pra-migration; jalankan UAT admin di desktop/HP, test file privat/ekspor, audit dependency online dan benchmark T-09; lakukan restore database **dan file** pada target baru terisolasi; catat hasil smoke test, pemilik rilis serta prosedur rollback. Jangan mengeksekusi langkah deployment hanya berdasarkan panduan ini.
