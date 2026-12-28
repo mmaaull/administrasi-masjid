@@ -14,7 +14,8 @@
         <p>Isi saldo dasar satu kali dengan waktu mulai yang diketahui. Nilai ini belum menjadi dasar laporan resmi sampai aturan bisnis disetujui.</p>
         <form method="post" action="{{ route('settings.baseline') }}" class="account-form">
             @csrf
-            <x-ui.input name="amount" label="Nominal saldo awal dalam Rupiah" :value="old('amount', $baseline?->amount ?? '')" inputmode="decimal" required />
+            <x-ui.input name="amount" label="Nominal saldo awal dalam Rupiah" :value="old('amount', $baseline?->amount ?? '')" inputmode="decimal" aria-describedby="opening-amount-help" required />
+            <p id="opening-amount-help">Contoh: 12.345.678 atau 12345678.00. Untuk pecahan dengan pemisah ribuan, gunakan koma: 12.345.678,50.</p>
             <x-ui.input name="effective_at" label="Waktu efektif WIB" type="datetime-local" :value="old('effective_at', $baseline?->effective_at?->setTimezone('Asia/Jakarta')->format('Y-m-d\TH:i') ?? '')" required />
             <x-ui.button type="submit">Simpan saldo awal</x-ui.button>
         </form>

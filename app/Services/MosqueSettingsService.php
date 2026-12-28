@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\OpeningBalance;
 use App\Models\Setting;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class MosqueSettingsService
 {
@@ -44,8 +46,15 @@ class MosqueSettingsService
 
     public function setOpeningBalance(string $amount, string $effectiveWib, int $actorId): OpeningBalance
     {
-        if (! preg_match('/\A-?(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,2})?\z/', $amount)) {
-            throw ValidationException::withMessages(['amount' => 'Saldo harus desimal dengan maksimal dua angka pecahan dan 16 angka utama.']);
+        if (preg_match('/\A(-?)([1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]{1,2}))?\z/', $amount, $parts)) {
+            $amount = $parts[1].str_replace('.', '', $parts[2]).'.'.($parts[3] ?? '00');
+        } elseif (preg_match('/\A-?(?:0|[1-9][0-9]{0,15})(?:[.,][0-9]{1,2})?\z/', $amount)) {
+            $amount = str_replace(',', '.', $amount);
+        }
+        try {
+            $amount = Money::normalize($amount);
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages(['amount' => 'Format saldo tidak valid. Gunakan contoh 12.345.678 atau 12345678.00; maksimal 16 angka utama dan 2 angka desimal.']);
         }
         try {
             $local = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $effectiveWib, 'Asia/Jakarta');

@@ -45,7 +45,7 @@ class MosqueSettingsTest extends TestCase
 
     public function test_invalid_balance_and_changes_after_transactions_are_blocked(): void
     {
-        $this->post('/pengaturan/saldo-awal', ['amount' => '1.001', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasErrors('amount');
+        $this->post('/pengaturan/saldo-awal', ['amount' => '1.001,234', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasErrors('amount');
         $this->post('/pengaturan/saldo-awal', ['amount' => '100.00', 'effective_at' => 'tidak-valid'])->assertSessionHasErrors('effective_at');
         $this->assertSame(0, OpeningBalance::count());
         $this->post('/pengaturan/saldo-awal', ['amount' => '100.00', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasNoErrors();
@@ -56,6 +56,21 @@ class MosqueSettingsTest extends TestCase
         $this->post('/pengaturan/saldo-awal', ['amount' => '200.00', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasErrors('amount');
         $this->post('/pengaturan/periode', ['time' => '01:00'])->assertSessionHasErrors('time');
         $this->assertSame('100.00', OpeningBalance::sole()->amount);
+    }
+
+    public function test_opening_balance_accepts_rupiah_grouping_without_changing_the_saved_amount(): void
+    {
+        $this->get('/pengaturan')->assertSee('12.345.678');
+        $this->post('/pengaturan/saldo-awal', ['amount' => '12.345.678', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasNoErrors();
+        $this->assertSame('12345678.00', OpeningBalance::sole()->amount);
+
+        $this->post('/pengaturan/saldo-awal', ['amount' => '12.345.678,50', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasNoErrors();
+        $this->assertSame('12345678.50', OpeningBalance::sole()->amount);
+        $this->assertSame('12345678.50', json_decode(DB::table('audit_logs')->latest('id')->value('new_values'), true)['amount']);
+
+        $this->post('/pengaturan/saldo-awal', ['amount' => '12.345.678.50', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasErrors('amount');
+        $this->post('/pengaturan/saldo-awal', ['amount' => '1.000.000.000.000.000.000', 'effective_at' => '2030-01-01T07:00'])->assertSessionHasErrors('amount');
+        $this->assertSame('12345678.50', OpeningBalance::sole()->amount);
     }
 
     public function test_period_boundaries_are_half_open_across_month_and_year(): void
