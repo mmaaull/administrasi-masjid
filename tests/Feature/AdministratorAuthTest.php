@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\AdministratorSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -142,6 +143,20 @@ class AdministratorAuthTest extends TestCase
     {
         $this->artisan('db:seed')->assertSuccessful();
         $this->assertSame(0, User::count());
+    }
+
+    public function test_explicit_administrator_seeder_uses_secure_interactive_provisioning(): void
+    {
+        $this->artisan('db:seed', ['--class' => AdministratorSeeder::class])
+            ->expectsQuestion('Nama administrator', 'Admin dari seeder')
+            ->expectsQuestion('Email administrator', 'seeded@example.test')
+            ->expectsQuestion('Password (12–72 karakter)', 'Seeded-test-123')
+            ->expectsQuestion('Konfirmasi password', 'Seeded-test-123')
+            ->assertSuccessful();
+
+        $user = User::sole();
+        $this->assertTrue($user->is_active);
+        $this->assertTrue(Hash::check('Seeded-test-123', $user->password));
     }
 
     public function test_multibyte_password_over_bcrypt_limit_is_rejected(): void

@@ -14,6 +14,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Akun administrator dibuat melalui command admin:create.
+        // Akun administrator dibuat secara eksplisit melalui AdministratorSeeder.
     }
 }
