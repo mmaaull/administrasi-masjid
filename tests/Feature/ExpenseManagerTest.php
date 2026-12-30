@@ -41,25 +41,25 @@ class ExpenseManagerTest extends TestCase
     {
         return [
             'token' => (string) str()->uuid(), 'transaction_at' => '2030-01-02T07:00',
-            'category_id' => TransactionCategory::where('code', 'EX-01')->value('id'),
+            'category_id' => TransactionCategory::where('code', 'EX-03')->value('id'),
             'title' => 'Biaya uji', 'amount' => '1000.01', 'description' => 'Sintetis',
-            'funding_mode' => 'single', 'source_account_id' => FundAccount::where('type', 'cash')->value('id'),
-            'payment_method_id' => PaymentMethod::where('name', 'Cash')->value('id'), 'allocations' => [],
+            'source_account_id' => FundAccount::where('type', 'cash')->value('id'),
         ];
     }
 
-    private function splitInput(): array
+    private function legacySplitExpense(): Transaction
     {
-        $input = $this->input();
-        $input['funding_mode'] = 'split';
-        $input['source_account_id'] = null;
-        $input['payment_method_id'] = null;
-        $input['allocations'] = [
-            ['fund_account_id' => FundAccount::where('type', 'cash')->value('id'), 'amount' => '600.01'],
-            ['fund_account_id' => FundAccount::where('type', 'bank')->value('id'), 'amount' => '400.00'],
-        ];
+        $transaction = Transaction::factory()->create([
+            'type' => 'expense', 'category_id' => TransactionCategory::where('code', 'EX-03')->value('id'),
+            'report_group' => 'expense', 'source_account_id' => null, 'destination_account_id' => null,
+            'payment_method_id' => null, 'amount' => '1000.01',
+        ]);
+        ExpenseAllocation::factory()->create(['transaction_id' => $transaction->id,
+            'fund_account_id' => FundAccount::where('type', 'cash')->value('id'), 'amount' => '600.01']);
+        ExpenseAllocation::factory()->create(['transaction_id' => $transaction->id,
+            'fund_account_id' => FundAccount::where('type', 'bank')->value('id'), 'amount' => '400.00']);
 
-        return $input;
+        return $transaction;
     }
 
     public function test_single_source_retry_edit_cancel_and_report_impact(): void
@@ -74,6 +74,7 @@ class ExpenseManagerTest extends TestCase
         $this->assertSame(1, Transaction::count());
         $this->assertSame('2030-01-02 00:00:00', $transaction->transaction_at->format('Y-m-d H:i:s'));
         $this->assertNull($transaction->destination_account_id);
+        $this->assertNull($transaction->payment_method_id);
         $this->assertSame(0, ExpenseAllocation::count());
         $this->assertTrue($report->fresh()->needs_revision);
         $this->assertSame('777.00', $version->fresh()->total_expense);
@@ -87,25 +88,38 @@ class ExpenseManagerTest extends TestCase
         $this->assertSame('Batal sintetis', AuditLog::where('action', 'cancelled')->firstOrFail()->description);
     }
 
-    public function test_split_exact_sum_and_switching_representation_are_audited(): void
+    public function test_legacy_split_remains_visible_but_cannot_be_edited(): void
     {
         $service = app(TransactionService::class);
         $actor = auth()->id();
-        $input = $this->splitInput();
-        $transaction = $service->saveExpense($input, $actor);
-        $this->assertSame($transaction->id, $service->saveExpense($input, $actor)->id);
+        $transaction = $this->legacySplitExpense();
         $this->assertNull($transaction->source_account_id);
         $this->assertNull($transaction->payment_method_id);
         $this->assertCount(2, $transaction->expenseAllocations);
         $this->assertSame('1000.01', $transaction->expenseAllocations->reduce(fn ($sum, $row) => bcadd($sum, $row->amount, 2), '0.00'));
-        $this->assertCount(2, AuditLog::where('action', 'created')->firstOrFail()->new_values['allocations']);
-        $single = $this->input();
-        $single['reason'] = 'Pindah ke satu sumber';
-        $service->saveExpense($single, $actor, $transaction->id);
-        $this->assertSame(0, ExpenseAllocation::count());
-        $this->assertNotNull($transaction->fresh()->source_account_id);
-        $this->assertCount(2, AuditLog::where('action', 'updated')->firstOrFail()->old_values['allocations']);
-        $this->assertSame([], AuditLog::where('action', 'updated')->firstOrFail()->new_values['allocations']);
+        $this->get(route('expense.index', ['edit' => $transaction->id]))->assertOk()
+            ->assertSee('Pengeluaran gabungan lama hanya dapat dilihat atau dibatalkan.');
+        Livewire::test(ExpenseManager::class)->call('detail', $transaction->id)
+            ->assertSee('Alokasi sumber')->assertDontSee('wire:click="edit('.$transaction->id.')"');
+        try {
+            $service->saveExpense(array_replace($this->input(), ['reason' => 'Uji koreksi']), $actor, $transaction->id);
+            $this->fail('Pengeluaran gabungan lama bisa diubah menjadi satu sumber.');
+        } catch (ValidationException) {
+            $this->assertSame(2, $transaction->fresh()->expenseAllocations()->count());
+        }
+    }
+
+    public function test_edit_preserves_old_method_only_while_category_and_source_are_unchanged(): void
+    {
+        $service = app(TransactionService::class);
+        $actor = auth()->id();
+        $input = array_replace($this->input(), ['payment_method_id' => PaymentMethod::where('name', 'Cash')->value('id')]);
+        $transaction = $service->saveExpense($input, $actor);
+        $edit = array_replace($this->input(), ['reason' => 'Perbaikan judul', 'title' => 'Biaya baru']);
+        $this->assertSame($input['payment_method_id'], $service->saveExpense($edit, $actor, $transaction->id)->payment_method_id);
+        $edit['source_account_id'] = FundAccount::where('type', 'bank')->value('id');
+        $edit['reason'] = 'Pindah sumber';
+        $this->assertNull($service->saveExpense($edit, $actor, $transaction->id)->payment_method_id);
     }
 
     public function test_validation_and_rollback_on_failed_audit(): void
@@ -118,24 +132,16 @@ class ExpenseManagerTest extends TestCase
         $this->reject(array_replace($this->input(), ['category_id' => TransactionCategory::where('code', 'IN-01')->value('id')]), $actor);
         $this->reject(array_replace($this->input(), ['source_account_id' => FundAccount::factory()->create(['is_active' => false])->id]), $actor);
         $this->reject(array_replace($this->input(), ['payment_method_id' => PaymentMethod::where('name', 'QRIS')->value('id')]), $actor);
+        $this->reject(array_replace($this->input(), ['category_id' => TransactionCategory::factory()->create(['code' => 'EX-99', 'type' => 'expense', 'report_group' => 'expense'])->id]), $actor);
         $this->reject(array_replace($this->input(), ['transaction_at' => 'tidak-valid']), $actor);
-        $split = $this->splitInput();
-        $this->reject(array_replace($split, ['amount' => '1000.02']), $actor);
-        $this->reject(array_replace($split, ['source_account_id' => FundAccount::where('type', 'cash')->value('id')]), $actor);
-        $this->reject(array_replace($this->input(), ['allocations' => $split['allocations']]), $actor);
-        $duplicate = $split;
-        $duplicate['allocations'][1]['fund_account_id'] = $duplicate['allocations'][0]['fund_account_id'];
-        $this->reject($duplicate, $actor);
-        $inactive = $split;
-        $inactive['allocations'][1]['fund_account_id'] = FundAccount::factory()->create(['is_active' => false])->id;
-        $this->reject($inactive, $actor);
-        $zero = $split;
-        $zero['allocations'][0]['amount'] = '0.00';
-        $this->reject($zero, $actor);
+        $this->reject(array_replace($this->input(), ['funding_mode' => 'split']), $actor);
+        $this->reject(array_replace($this->input(), ['allocations' => [
+            ['fund_account_id' => FundAccount::where('type', 'cash')->value('id'), 'amount' => '1000.01'],
+        ]]), $actor);
         $this->assertSame(0, Transaction::count());
         DB::statement("CREATE TRIGGER fail_expense_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");
         try {
-            $service->saveExpense($this->splitInput(), $actor);
+            $service->saveExpense($this->input(), $actor);
             $this->fail('Audit gagal tetapi pengeluaran tersimpan.');
         } catch (QueryException) {
             $this->assertSame(0, Transaction::count());
@@ -163,7 +169,6 @@ class ExpenseManagerTest extends TestCase
             ->set('form.title', $input['title'])
             ->set('form.amount', $input['amount'])
             ->set('form.source_account_id', (string) $input['source_account_id'])
-            ->set('form.payment_method_id', (string) $input['payment_method_id'])
             ->call('save')->assertHasNoErrors();
         $transaction = Transaction::sole();
         $component->call('detail', $transaction->id)->assertSee('Detail '.$transaction->transaction_code)
@@ -180,19 +185,21 @@ class ExpenseManagerTest extends TestCase
         Livewire::test(ExpenseManager::class)->assertForbidden();
     }
 
-    public function test_livewire_explicit_split_form(): void
+    public function test_form_shows_three_categories_and_two_sources_without_extra_fields(): void
     {
-        $input = $this->splitInput();
-        Livewire::test(ExpenseManager::class)
-            ->set('form.transaction_at', $input['transaction_at'])
+        $component = Livewire::test(ExpenseManager::class)->assertSee('Bisyarah')
+            ->assertSee('Operasional Masjid')->assertSee('Lainnya')
+            ->assertSee('>Kas<', false)->assertSee('>Rekening Masjid<', false)
+            ->assertDontSee('Akun sumber')->assertDontSee('Metode pembayaran')
+            ->assertDontSee('Beberapa sumber')->assertDontSee('Listrik');
+        $input = $this->input();
+        $component->set('form.transaction_at', $input['transaction_at'])
             ->set('form.category_id', (string) $input['category_id'])
-            ->set('form.title', $input['title'])
-            ->set('form.amount', $input['amount'])
-            ->set('form.funding_mode', 'split')
-            ->set('form.allocations', $input['allocations'])
+            ->set('form.title', $input['title'])->set('form.amount', $input['amount'])
+            ->set('form.source_account_id', (string) FundAccount::where('type', 'bank')->value('id'))
             ->call('save')->assertHasNoErrors();
-        $this->assertSame(1, Transaction::count());
-        $this->assertSame(2, ExpenseAllocation::count());
-        $this->assertNull(Transaction::sole()->source_account_id);
+        $this->assertSame(FundAccount::where('type', 'bank')->value('id'), Transaction::sole()->source_account_id);
+        $this->assertNull(Transaction::sole()->payment_method_id);
+        $this->assertSame(0, ExpenseAllocation::count());
     }
 }

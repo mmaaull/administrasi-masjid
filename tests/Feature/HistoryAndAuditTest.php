@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\AuditHistory;
 use App\Livewire\TransactionHistory;
 use App\Models\AuditLog;
+use App\Models\ExpenseAllocation;
 use App\Models\FundAccount;
 use App\Models\PaymentMethod;
 use App\Models\Transaction;
@@ -46,16 +47,18 @@ class HistoryAndAuditTest extends TestCase
 
     private function splitExpense(): Transaction
     {
-        return app(TransactionService::class)->saveExpense([
-            'token' => (string) str()->uuid(), 'transaction_at' => '2030-01-03T07:00',
-            'category_id' => TransactionCategory::where('code', 'EX-01')->value('id'),
-            'title' => 'Pengeluaran alokasi uji', 'amount' => '400.01', 'description' => 'Sintetis',
-            'funding_mode' => 'split', 'source_account_id' => null, 'payment_method_id' => null,
-            'allocations' => [
-                ['fund_account_id' => FundAccount::where('type', 'cash')->value('id'), 'amount' => '150.01'],
-                ['fund_account_id' => FundAccount::where('type', 'bank')->value('id'), 'amount' => '250.00'],
-            ],
-        ], auth()->id());
+        $transaction = Transaction::factory()->create([
+            'type' => 'expense', 'category_id' => TransactionCategory::where('code', 'EX-03')->value('id'),
+            'report_group' => 'expense', 'source_account_id' => null, 'destination_account_id' => null,
+            'payment_method_id' => null, 'title' => 'Pengeluaran alokasi uji', 'amount' => '400.01',
+            'transaction_at' => '2030-01-03 00:00:00',
+        ]);
+        ExpenseAllocation::factory()->create(['transaction_id' => $transaction->id,
+            'fund_account_id' => FundAccount::where('type', 'cash')->value('id'), 'amount' => '150.01']);
+        ExpenseAllocation::factory()->create(['transaction_id' => $transaction->id,
+            'fund_account_id' => FundAccount::where('type', 'bank')->value('id'), 'amount' => '250.00']);
+
+        return $transaction;
     }
 
     public function test_combined_history_filters_totals_cancelled_and_split_account(): void
@@ -78,9 +81,9 @@ class HistoryAndAuditTest extends TestCase
         $this->get('/riwayat-transaksi')->assertOk()->assertSee('Total masuk aktif: +Rp1.000,01')->assertSee('Total keluar aktif: −Rp400,01');
         Livewire::test(TransactionHistory::class)->set('typeFilter', 'expense')->assertSee('Pengeluaran alokasi uji')->assertDontSee('Penerimaan A')
             ->set('accountFilter', (string) $bankId)->call('detail', $expense->id)
-            ->assertSee('Alokasi sumber')->assertSee('Edit transaksi');
+            ->assertSee('Alokasi sumber')->assertDontSee('Edit transaksi');
         Livewire::test(TransactionHistory::class)->set('statusFilter', 'cancelled')->assertSee('Penerimaan batal')->assertSee('Total masuk aktif: +Rp0,00');
-        $this->get(route('expense.index', ['edit' => $expense->id]))->assertOk()->assertSee('Edit pengeluaran');
+        $this->get(route('expense.index', ['edit' => $expense->id]))->assertOk()->assertSee('Pengeluaran gabungan lama hanya dapat dilihat atau dibatalkan.');
     }
 
     public function test_audit_is_read_only_filterable_and_redacts_sensitive_keys(): void

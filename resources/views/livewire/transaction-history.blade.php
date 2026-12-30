@@ -29,7 +29,7 @@
             @else<dt>Sumber</dt><dd>{{ $detail->sourceAccount?->name }}</dd>@endif
             <dt>Metode</dt><dd>{{ $detail->paymentMethod?->name ?: 'Tidak ada metode tunggal' }}</dd><dt>Keterangan</dt><dd>{{ $detail->description ?: '—' }}</dd>@if ($detail->status === 'cancelled')<dt>Alasan batal</dt><dd>{{ $detail->cancellation_reason }}</dd>@endif</dl>
             @if(\Illuminate\Support\Facades\Schema::hasTable('transaction_attachments')) <a class="ui-button secondary" href="{{ route('attachments.index', $detail) }}">Bukti transaksi ({{ $detail->attachments()->count() }})</a> @endif
-            @if ($detail->status === 'active') <a class="ui-button secondary" href="{{ route($detail->type === 'income' ? 'income.index' : 'expense.index', ['edit' => $detail->id]) }}">Edit transaksi</a> @endif
+            @if ($detail->status === 'active' && ($detail->type === 'income' || $detail->expenseAllocations->isEmpty())) <a class="ui-button secondary" href="{{ route($detail->type === 'income' ? 'income.index' : 'expense.index', ['edit' => $detail->id]) }}">Edit transaksi</a> @endif
         </section>
     @endif
     <section class="balance-card page-section" aria-labelledby="history-list-title">

@@ -3,30 +3,16 @@
     @if (session()->has('status')) <x-ui.flash :message="session('status')" /> @endif
     <section class="balance-card page-section" aria-labelledby="expense-form-title">
         <h2 id="expense-form-title">{{ $editingId ? 'Edit pengeluaran' : 'Tambah pengeluaran' }}</h2>
-        <p>Untuk pembayaran gabungan, isi setiap sumber dan nominalnya. Jumlah seluruh sumber harus tepat sama dengan nominal pengeluaran.</p>
+        <p>Pilih Kas atau Rekening Masjid sebagai sumber seluruh nominal pengeluaran ini.</p>
         <form wire:submit="save" class="account-form">
             <x-ui.input name="form.transaction_at" label="Tanggal dan waktu transaksi (WIB)" type="datetime-local" wire:model="form.transaction_at" required />
-            <div class="form-field"><label for="expense-category">Kategori pengeluaran</label><select id="expense-category" class="form-input" wire:model="form.category_id" required><option value="">Pilih kategori</option>@foreach ($categories->where('is_active', true) as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select><x-ui.error :message="$errors->first('form.category_id')" /></div>
+            <div class="form-field"><label for="expense-category">Kategori pengeluaran</label><select id="expense-category" class="form-input" wire:model="form.category_id" required><option value="">Pilih kategori</option>@foreach ($formCategories as $category)@if ($category->is_active || $category->id === (int) ($form['category_id'] ?? 0))<option value="{{ $category->id }}">{{ $category->name }}</option>@endif @endforeach</select><x-ui.error :message="$errors->first('form.category_id')" /></div>
             <x-ui.input name="form.title" label="Keperluan" wire:model="form.title" required maxlength="255" />
             <x-ui.input name="form.amount" label="Nominal Rupiah (tanpa pemisah ribuan)" wire:model="form.amount" inputmode="decimal" required />
-            <div class="form-field"><label for="expense-funding-mode">Sumber pembayaran</label><select id="expense-funding-mode" class="form-input" wire:model.live="form.funding_mode"><option value="single">Satu sumber</option><option value="split">Beberapa sumber</option></select><x-ui.error :message="$errors->first('form.funding_mode')" /></div>
-            @if ($form['funding_mode'] === 'single')
-                <div class="form-field"><label for="expense-source">Akun sumber</label><select id="expense-source" class="form-input" wire:model="form.source_account_id" required><option value="">Pilih akun</option>@foreach ($accounts as $account)<option value="{{ $account->id }}">{{ $account->name }}</option>@endforeach</select><x-ui.error :message="$errors->first('form.source_account_id')" /></div>
-                <div class="form-field"><label for="expense-method">Metode pembayaran</label><select id="expense-method" class="form-input" wire:model="form.payment_method_id" required><option value="">Pilih metode</option>@foreach ($methods as $method)<option value="{{ $method->id }}">{{ $method->name }}</option>@endforeach</select><x-ui.error :message="$errors->first('form.payment_method_id')" /></div>
-            @else
-                <fieldset class="account-form"><legend>Alokasi sumber dana</legend>
-                    @foreach ($form['allocations'] as $index => $allocation)
-                        <div class="form-field" wire:key="allocation-{{ $index }}"><label for="expense-source-{{ $index }}">Sumber {{ $index + 1 }}</label><select id="expense-source-{{ $index }}" class="form-input" wire:model="form.allocations.{{ $index }}.fund_account_id" required><option value="">Pilih akun</option>@foreach ($accounts as $account)<option value="{{ $account->id }}">{{ $account->name }}</option>@endforeach</select><x-ui.error :message="$errors->first('form.allocations.'.$index.'.fund_account_id')" />
-                        <x-ui.input :name="'form.allocations.'.$index.'.amount'" :label="'Nominal sumber '.($index + 1)" wire:model="form.allocations.{{ $index }}.amount" inputmode="decimal" required />
-                        @if (count($form['allocations']) > 2) <button type="button" class="ui-button secondary" wire:click="removeAllocation({{ $index }})">Hapus sumber</button> @endif</div>
-                    @endforeach
-                    <x-ui.error :message="$errors->first('form.allocations')" />
-                    <button type="button" class="ui-button secondary" wire:click="addAllocation">Tambah sumber</button>
-                </fieldset>
-            @endif
+            <div class="form-field"><label for="expense-source">Sumber pembayaran</label><select id="expense-source" class="form-input" wire:model="form.source_account_id" required><option value="">Pilih sumber pembayaran</option>@foreach ($accounts as $account)<option value="{{ $account->id }}">{{ $account->type === 'cash' ? 'Kas' : 'Rekening Masjid' }}</option>@endforeach</select><x-ui.error :message="$errors->first('form.source_account_id')" /></div>
             <div class="form-field"><label for="expense-description">Keterangan (opsional)</label><textarea id="expense-description" class="form-input" wire:model="form.description" maxlength="5000"></textarea><x-ui.error :message="$errors->first('form.description')" /></div>
             @if ($editingId) <x-ui.input name="form.reason" label="Alasan koreksi" wire:model="form.reason" maxlength="500" required /> @endif
-            @foreach (['token', 'status'] as $field) @error('form.'.$field)<x-ui.error :message="$message" />@enderror @endforeach
+            @foreach (['token', 'status', 'funding_mode', 'allocations', 'payment_method_id'] as $field) @error('form.'.$field)<x-ui.error :message="$message" />@enderror @endforeach
             <div class="form-actions"><x-ui.button type="submit">Simpan pengeluaran</x-ui.button><button class="ui-button secondary" type="button" wire:click="resetForm">Bersihkan</button><span wire:loading wire:target="save" role="status">Menyimpan…</span></div>
         </form>
     </section>
@@ -34,11 +20,13 @@
         <section class="balance-card page-section" aria-labelledby="expense-detail-title">
             <h2 id="expense-detail-title">Detail {{ $detail->transaction_code }}</h2>
             <dl><dt>Status</dt><dd>{{ $detail->status === 'active' ? 'Aktif' : 'Dibatalkan' }}</dd><dt>Waktu WIB</dt><dd>{{ $detail->transaction_at->setTimezone('Asia/Jakarta')->format('d-m-Y H:i') }}</dd><dt>Kategori</dt><dd>{{ $detail->category?->name }}</dd><dt>Keperluan</dt><dd>{{ $detail->title }}</dd><dt>Nominal</dt><dd>−{{ \App\Support\Rupiah::format($detail->amount) }}</dd>
-            @if ($detail->expenseAllocations->isEmpty())<dt>Sumber</dt><dd>{{ $detail->sourceAccount?->name }}</dd><dt>Metode</dt><dd>{{ $detail->paymentMethod?->name }}</dd>
+            @if ($detail->expenseAllocations->isEmpty())<dt>Sumber pembayaran</dt><dd>{{ $detail->sourceAccount?->name }}</dd>@if ($detail->paymentMethod)<dt>Metode lama</dt><dd>{{ $detail->paymentMethod->name }}</dd>@endif
             @else<dt>Alokasi sumber</dt><dd><ul>@foreach ($detail->expenseAllocations as $allocation)<li>{{ $allocation->fundAccount?->name }}: {{ \App\Support\Rupiah::format($allocation->amount) }}</li>@endforeach</ul></dd>@endif
             <dt>Keterangan</dt><dd>{{ $detail->description ?: '—' }}</dd>@if ($detail->status === 'cancelled')<dt>Alasan batal</dt><dd>{{ $detail->cancellation_reason }}</dd>@endif</dl>
             @if ($detail->status === 'active')
+                @if ($detail->expenseAllocations->isEmpty())
                 <button class="ui-button secondary" type="button" wire:click="edit({{ $detail->id }})">Edit</button>
+                @else <p>Pengeluaran gabungan lama hanya dapat dilihat atau dibatalkan.</p> @endif
                 <form wire:submit="cancel" class="account-form" onsubmit="return confirm('Batalkan pengeluaran ini?')"><x-ui.input name="cancelReason" label="Alasan pembatalan" wire:model="cancelReason" required maxlength="500" /><x-ui.button type="submit">Batalkan pengeluaran</x-ui.button></form>
             @endif
         </section>

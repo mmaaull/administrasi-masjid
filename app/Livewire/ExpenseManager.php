@@ -3,7 +3,6 @@
 namespace App\Livewire;
 
 use App\Models\FundAccount;
-use App\Models\PaymentMethod;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Services\TransactionService;
@@ -74,38 +73,12 @@ class ExpenseManager extends Component
         $this->resetPage();
     }
 
-    public function updatedFormFundingMode(): void
-    {
-        $this->checkAccess();
-        $this->form['source_account_id'] = '';
-        $this->form['payment_method_id'] = '';
-        $this->form['allocations'] = $this->form['funding_mode'] === 'split'
-            ? [['fund_account_id' => '', 'amount' => ''], ['fund_account_id' => '', 'amount' => '']] : [];
-    }
-
-    public function addAllocation(): void
-    {
-        $this->checkAccess();
-        if (count($this->form['allocations'] ?? []) < 10) {
-            $this->form['allocations'][] = ['fund_account_id' => '', 'amount' => ''];
-        }
-    }
-
-    public function removeAllocation(int $index): void
-    {
-        $this->checkAccess();
-        if (count($this->form['allocations'] ?? []) > 2) {
-            array_splice($this->form['allocations'], $index, 1);
-        }
-    }
-
     public function resetForm(): void
     {
         $this->editingId = null;
         $this->token = (string) str()->uuid();
         $this->form = ['transaction_at' => '', 'category_id' => '', 'title' => '', 'amount' => '',
-            'funding_mode' => 'single', 'source_account_id' => '', 'payment_method_id' => '',
-            'allocations' => [], 'description' => '', 'reason' => ''];
+            'source_account_id' => '', 'description' => '', 'reason' => ''];
         $this->resetValidation();
     }
 
@@ -114,17 +87,20 @@ class ExpenseManager extends Component
         $this->checkAccess();
         $transaction = Transaction::query()->with('expenseAllocations')->where('type', 'expense')->findOrFail($id);
         abort_unless($transaction->status === 'active', 403);
+        if ($transaction->expenseAllocations->isNotEmpty()) {
+            $this->resetForm();
+            $this->detailId = $id;
+            session()->flash('status', 'Pengeluaran gabungan lama hanya dapat dilihat atau dibatalkan.');
+
+            return;
+        }
         $this->editingId = $id;
         $this->detailId = $id;
-        $split = $transaction->expenseAllocations->isNotEmpty();
         $this->form = [
             'transaction_at' => $transaction->transaction_at->setTimezone('Asia/Jakarta')->format('Y-m-d\TH:i'),
             'category_id' => (string) $transaction->category_id,
             'title' => $transaction->title, 'amount' => $transaction->amount,
-            'funding_mode' => $split ? 'split' : 'single',
-            'source_account_id' => $split ? '' : (string) $transaction->source_account_id,
-            'payment_method_id' => $split ? '' : (string) $transaction->payment_method_id,
-            'allocations' => $split ? $transaction->expenseAllocations->map(fn ($row) => ['fund_account_id' => (string) $row->fund_account_id, 'amount' => $row->amount])->all() : [],
+            'source_account_id' => (string) $transaction->source_account_id,
             'description' => $transaction->description ?? '', 'reason' => '',
         ];
         $this->resetValidation();
@@ -184,12 +160,17 @@ class ExpenseManager extends Component
         $rows = $query->with(['category', 'sourceAccount', 'expenseAllocations.fundAccount'])
             ->orderByDesc('transaction_at')->orderByDesc('id')->paginate(10);
         $categories = TransactionCategory::query()->where('type', 'expense')->orderBy('name')->get();
-        $accounts = FundAccount::query()->where('is_active', true)->whereIn('type', ['cash', 'bank'])->orderBy('name')->get();
-        $methods = PaymentMethod::query()->where('is_active', true)->whereRaw('UPPER(name) <> ?', ['QRIS'])->orderBy('name')->get();
+        $codes = ['EX-03', 'EX-04', 'EX-05'];
+        $formCategories = $categories->filter(fn ($category) => in_array($category->code, $codes, true)
+            || $this->editingId && $category->id === (int) $this->form['category_id'])
+            ->sortBy(fn ($category) => array_search($category->code, $codes, true) ?: 0);
+        $accounts = FundAccount::query()->where('is_active', true)
+            ->whereIn('name', ['Kas Tunai Masjid', 'Rekening Masjid'])->whereIn('type', ['cash', 'bank'])
+            ->get()->sortBy(fn ($account) => $account->type === 'cash' ? 0 : 1);
         $detail = $this->detailId ? Transaction::query()->with(['category', 'sourceAccount', 'paymentMethod', 'expenseAllocations.fundAccount'])
             ->where('type', 'expense')->find($this->detailId) : null;
 
-        return view('livewire.expense-manager', compact('rows', 'categories', 'accounts', 'methods', 'detail', 'total'))
+        return view('livewire.expense-manager', compact('rows', 'categories', 'formCategories', 'accounts', 'detail', 'total'))
             ->layout('layouts.admin', ['title' => 'Pengeluaran']);
     }
 }
