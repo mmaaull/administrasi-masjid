@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\ExpenseAllocation;
 use App\Models\FundAccount;
 use App\Models\OpeningBalance;
 use App\Models\PaymentMethod;
@@ -19,6 +18,16 @@ use Illuminate\Validation\ValidationException;
 
 class TransactionService
 {
+    public function incomeAccountTypes(?string $categoryCode): array
+    {
+        return match ($categoryCode) {
+            null => [],
+            'IN-01' => ['cash'],
+            'IN-03' => ['bank'],
+            default => ['cash', 'bank'],
+        };
+    }
+
     private function validatedInput(array $input, ?int $id, array $extraRules): array
     {
         $rules = array_merge([
@@ -102,7 +111,7 @@ class TransactionService
     {
         [$data, $utc] = $this->validatedInput($input, $id, [
             'destination_account_id' => ['required', 'integer'],
-            'payment_method_id' => ['required', 'integer'],
+            'payment_method_id' => ['nullable', 'integer'],
         ]);
         $code = $id ? null : 'IN-'.strtoupper(str_replace('-', '', $data['token']));
 
@@ -121,15 +130,24 @@ class TransactionService
                 }
                 $category = TransactionCategory::query()->lockForUpdate()->find($data['category_id']);
                 if (! $category || ! $category->is_active || $category->type !== 'income'
-                    || ! in_array($category->report_group, ['friday', 'activity', 'other_income'], true)
-                    || in_array($category->code, ['IN-03', 'IN-04'], true)) {
+                    || ! in_array($category->report_group, ['friday', 'activity', 'qris', 'other_income'], true)
+                    || $category->code === 'IN-04'
+                    || ($category->report_group === 'qris' && $category->code !== 'IN-03')) {
                     throw ValidationException::withMessages(['category_id' => 'Kategori pemasukan tidak aktif atau aturan pengakuannya belum disetujui.']);
                 }
                 $account = FundAccount::query()->lockForUpdate()->find($data['destination_account_id']);
-                if (! $account || ! $account->is_active || ! in_array($account->type, ['cash', 'bank'], true)) {
-                    throw ValidationException::withMessages(['destination_account_id' => 'Tujuan dana harus akun kas atau rekening aktif.']);
+                $allowedAccountTypes = $this->incomeAccountTypes($category->code);
+                if (! $account || ! $account->is_active || ! in_array($account->type, $allowedAccountTypes, true)) {
+                    throw ValidationException::withMessages(['destination_account_id' => 'Tujuan dana tidak sesuai kategori atau akun tidak aktif.']);
                 }
-                $this->validateMethod((int) $data['payment_method_id']);
+                if (isset($data['payment_method_id'])) {
+                    $this->validateMethod((int) $data['payment_method_id']);
+                }
+                $paymentMethodId = array_key_exists('payment_method_id', $data)
+                    ? ($data['payment_method_id'] === null ? null : (int) $data['payment_method_id'])
+                    : ($id && $transaction->category_id === (int) $data['category_id']
+                        && $transaction->destination_account_id === (int) $data['destination_account_id']
+                            ? $transaction->payment_method_id : null);
                 $this->assertAfterBaseline($utc);
                 $before = $transaction->exists ? $this->auditValues($transaction) : null;
                 $oldAt = $transaction->exists ? $transaction->transaction_at->format('Y-m-d H:i:s') : null;
@@ -144,7 +162,7 @@ class TransactionService
                 $transaction->report_group = $category->report_group;
                 $transaction->source_account_id = null;
                 $transaction->destination_account_id = $account->id;
-                $transaction->payment_method_id = (int) $data['payment_method_id'];
+                $transaction->payment_method_id = $paymentMethodId;
                 $transaction->title = $data['title'];
                 $transaction->amount = $data['amount'];
                 $transaction->description = $data['description'] ?? null;
@@ -199,38 +217,15 @@ class TransactionService
     public function saveExpense(array $input, int $actorId, ?int $id = null): Transaction
     {
         [$data, $utc] = $this->validatedInput($input, $id, [
-            'funding_mode' => ['required', 'in:single,split'],
-            'source_account_id' => ['nullable', 'integer'],
+            'funding_mode' => ['sometimes', 'in:single'],
+            'source_account_id' => ['required', 'integer'],
             'payment_method_id' => ['nullable', 'integer'],
-            'allocations' => ['array', 'max:10'],
-            'allocations.*.fund_account_id' => ['required', 'integer'],
-            'allocations.*.amount' => ['required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,2})?\z/'],
+            'allocations' => ['prohibited'],
         ]);
-        $split = $data['funding_mode'] === 'split';
-        $allocations = $data['allocations'] ?? [];
-        if ($split) {
-            if (count($allocations) < 2 || ! empty($data['source_account_id']) || ! empty($data['payment_method_id'])) {
-                throw ValidationException::withMessages(['allocations' => 'Pembayaran gabungan memerlukan minimal dua sumber, tanpa sumber atau metode tunggal.']);
-            }
-            $sum = '0.00';
-            $accountIds = [];
-            foreach ($allocations as $allocation) {
-                if (bccomp($allocation['amount'], '0', 2) <= 0) {
-                    throw ValidationException::withMessages(['allocations' => 'Setiap alokasi harus lebih dari nol.']);
-                }
-                $sum = bcadd($sum, $allocation['amount'], 2);
-                $accountIds[] = (int) $allocation['fund_account_id'];
-            }
-            if (count($accountIds) !== count(array_unique($accountIds)) || bccomp($sum, $data['amount'], 2) !== 0) {
-                throw ValidationException::withMessages(['allocations' => 'Sumber harus berbeda dan jumlah alokasi harus tepat sama dengan nominal.']);
-            }
-        } elseif (empty($data['source_account_id']) || empty($data['payment_method_id']) || $allocations !== []) {
-            throw ValidationException::withMessages(['source_account_id' => 'Pembayaran tunggal memerlukan satu sumber dan metode, tanpa rincian alokasi.']);
-        }
         $code = $id ? null : 'EX-'.strtoupper(str_replace('-', '', $data['token']));
 
         try {
-            return app(LedgerReportLock::class)->run(function () use ($data, $actorId, $id, $utc, $code, $split, $allocations) {
+            return app(LedgerReportLock::class)->run(function () use ($data, $actorId, $id, $utc, $code) {
                 if ($code && $existing = Transaction::query()->where('transaction_code', $code)->first()) {
                     if (! $this->sameExpenseSubmission($existing, $data, $utc, $actorId)) {
                         throw ValidationException::withMessages(['token' => 'Token formulir sudah digunakan.']);
@@ -242,18 +237,26 @@ class TransactionService
                 if ($id && ($transaction->type !== 'expense' || $transaction->status !== 'active')) {
                     throw ValidationException::withMessages(['status' => 'Pengeluaran ini tidak dapat diubah.']);
                 }
+                if ($id && $transaction->expenseAllocations()->exists()) {
+                    throw ValidationException::withMessages(['status' => 'Pengeluaran gabungan lama tidak dapat diedit melalui form ini.']);
+                }
                 $category = TransactionCategory::query()->lockForUpdate()->find($data['category_id']);
-                if (! $category || ! $category->is_active || $category->type !== 'expense' || $category->report_group !== 'expense') {
+                $legacyCategoryUnchanged = $id && $transaction->category_id === (int) $data['category_id'];
+                if (! $category || ! $category->is_active || $category->type !== 'expense' || $category->report_group !== 'expense'
+                    || (! in_array($category->code, ['EX-03', 'EX-04', 'EX-05'], true) && ! $legacyCategoryUnchanged)) {
                     throw ValidationException::withMessages(['category_id' => 'Kategori pengeluaran harus aktif dan berjenis pengeluaran.']);
                 }
-                $sourceIds = $split ? array_column($allocations, 'fund_account_id') : [$data['source_account_id']];
-                $accounts = FundAccount::query()->whereIn('id', $sourceIds)->lockForUpdate()->get();
-                if ($accounts->count() !== count($sourceIds) || $accounts->contains(fn ($account) => ! $account->is_active || ! in_array($account->type, ['cash', 'bank'], true))) {
-                    throw ValidationException::withMessages(['source_account_id' => 'Seluruh sumber harus akun kas atau rekening aktif.']);
+                $account = FundAccount::query()->lockForUpdate()->find($data['source_account_id']);
+                if (! $account || ! $account->is_active || ! in_array($account->type, ['cash', 'bank'], true)) {
+                    throw ValidationException::withMessages(['source_account_id' => 'Sumber pembayaran harus kas atau rekening aktif.']);
                 }
-                if (! $split) {
+                if (isset($data['payment_method_id'])) {
                     $this->validateMethod((int) $data['payment_method_id']);
                 }
+                $paymentMethodId = array_key_exists('payment_method_id', $data)
+                    ? ($data['payment_method_id'] === null ? null : (int) $data['payment_method_id'])
+                    : ($id && $legacyCategoryUnchanged && $transaction->source_account_id === $account->id
+                        ? $transaction->payment_method_id : null);
                 $this->assertAfterBaseline($utc);
                 $before = $transaction->exists ? $this->auditValues($transaction) : null;
                 $oldAt = $transaction->exists ? $transaction->transaction_at->format('Y-m-d H:i:s') : null;
@@ -266,28 +269,13 @@ class TransactionService
                 $transaction->transaction_at = $utc;
                 $transaction->category_id = $category->id;
                 $transaction->report_group = 'expense';
-                $transaction->source_account_id = $split ? null : (int) $data['source_account_id'];
+                $transaction->source_account_id = $account->id;
                 $transaction->destination_account_id = null;
-                $transaction->payment_method_id = $split ? null : (int) $data['payment_method_id'];
+                $transaction->payment_method_id = $paymentMethodId;
                 $transaction->title = $data['title'];
                 $transaction->amount = $data['amount'];
                 $transaction->description = $data['description'] ?? null;
                 $transaction->save();
-                if ($split) {
-                    $keep = [];
-                    foreach ($allocations as $allocation) {
-                        $sourceId = (int) $allocation['fund_account_id'];
-                        $keep[] = $sourceId;
-                        $child = ExpenseAllocation::query()->where('transaction_id', $transaction->id)->where('fund_account_id', $sourceId)->first() ?? new ExpenseAllocation;
-                        $child->transaction_id = $transaction->id;
-                        $child->fund_account_id = $sourceId;
-                        $child->amount = $allocation['amount'];
-                        $child->save();
-                    }
-                    ExpenseAllocation::query()->where('transaction_id', $transaction->id)->whereNotIn('fund_account_id', $keep)->delete();
-                } else {
-                    ExpenseAllocation::query()->where('transaction_id', $transaction->id)->delete();
-                }
                 $this->audit($transaction, $actorId, $id ? 'updated' : 'created', $before, $data['reason'] ?? null);
                 $this->markReportsAffected($oldAt ? min($oldAt, $utc) : $utc);
 
@@ -313,26 +301,10 @@ class TransactionService
             || ($existing->description ?? '') !== ($data['description'] ?? '')) {
             return false;
         }
-        if ($data['funding_mode'] === 'single') {
-            return $existing->source_account_id === (int) $data['source_account_id']
-                && $existing->payment_method_id === (int) $data['payment_method_id']
-                && ! $existing->expenseAllocations()->exists();
-        }
-        if ($existing->source_account_id !== null || $existing->payment_method_id !== null) {
-            return false;
-        }
-        $stored = $existing->expenseAllocations()->pluck('amount', 'fund_account_id');
-        if ($stored->count() !== count($data['allocations'])) {
-            return false;
-        }
-        foreach ($data['allocations'] as $allocation) {
-            if (! isset($stored[(int) $allocation['fund_account_id']])
-                || bccomp((string) $stored[(int) $allocation['fund_account_id']], $allocation['amount'], 2) !== 0) {
-                return false;
-            }
-        }
 
-        return true;
+        return $existing->source_account_id === (int) $data['source_account_id']
+            && $existing->payment_method_id === (isset($data['payment_method_id']) ? (int) $data['payment_method_id'] : null)
+            && ! $existing->expenseAllocations()->exists();
     }
 
     private function markReportsAffected(string $fromUtc): void
@@ -348,7 +320,7 @@ class TransactionService
             && $existing->transaction_at->format('Y-m-d H:i:s') === $utc
             && $existing->category_id === (int) $data['category_id']
             && $existing->destination_account_id === (int) $data['destination_account_id']
-            && $existing->payment_method_id === (int) $data['payment_method_id']
+            && $existing->payment_method_id === (isset($data['payment_method_id']) ? (int) $data['payment_method_id'] : null)
             && $existing->title === $data['title']
             && bccomp($existing->amount, $data['amount'], 2) === 0
             && ($existing->description ?? '') === ($data['description'] ?? '');

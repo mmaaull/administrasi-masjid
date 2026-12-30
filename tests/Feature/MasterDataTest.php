@@ -70,9 +70,9 @@ class MasterDataTest extends TestCase
         $this->assertSame('other_income', $category->fresh()->report_group);
     }
 
-    public function test_provisional_categories_cannot_be_activated(): void
+    public function test_peminjaman_category_cannot_be_activated(): void
     {
-        $category = TransactionCategory::where('code', 'IN-03')->firstOrFail();
+        $category = TransactionCategory::where('code', 'IN-04')->firstOrFail();
         Livewire::test(MasterData::class, ['kind' => 'kategori'])
             ->set('statusReason', 'Uji kategori belum disetujui')
             ->call('toggle', $category->id)->assertHasErrors('status');

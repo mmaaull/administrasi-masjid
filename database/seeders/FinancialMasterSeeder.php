@@ -13,12 +13,14 @@ class FinancialMasterSeeder extends Seeder
     public function run(): void
     {
         foreach ([
-            ['code' => 'IN-01', 'name' => 'Infaq Jumat', 'type' => 'income', 'report_group' => 'friday'],
+            ['code' => 'IN-01', 'name' => 'Infaq Jumat Cash', 'type' => 'income', 'report_group' => 'friday'],
             ['code' => 'IN-02', 'name' => 'Infaq Kegiatan', 'type' => 'income', 'report_group' => 'activity'],
-            ['code' => 'IN-03', 'name' => 'Infaq QRIS', 'type' => 'income', 'report_group' => 'qris', 'is_active' => false],
+            ['code' => 'IN-03', 'name' => 'Infaq Jumat QRIS', 'type' => 'income', 'report_group' => 'qris'],
             ['code' => 'IN-04', 'name' => 'Peminjaman Masjid', 'type' => 'income', 'report_group' => 'activity', 'is_active' => false],
-            ['code' => 'EX-01', 'name' => 'Listrik', 'type' => 'expense', 'report_group' => 'expense'],
-            ['code' => 'EX-02', 'name' => 'Kebersihan', 'type' => 'expense', 'report_group' => 'expense'],
+            ['code' => 'IN-06', 'name' => 'Lainnya', 'type' => 'income', 'report_group' => 'other_income'],
+            ['code' => 'EX-03', 'name' => 'Bisyarah', 'type' => 'expense', 'report_group' => 'expense'],
+            ['code' => 'EX-04', 'name' => 'Operasional Masjid', 'type' => 'expense', 'report_group' => 'expense'],
+            ['code' => 'EX-05', 'name' => 'Lainnya', 'type' => 'expense', 'report_group' => 'expense'],
         ] as $category) {
             TransactionCategory::query()->firstOrCreate(['code' => $category['code']], $category);
         }

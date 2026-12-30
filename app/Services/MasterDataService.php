@@ -126,7 +126,7 @@ class MasterDataService
         Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:500']])->validate();
         DB::transaction(function () use ($class, $id, $actorId, $reason) {
             $model = $class::query()->lockForUpdate()->findOrFail($id);
-            if (! $model->is_active && $model instanceof TransactionCategory && in_array($model->code, ['IN-03', 'IN-04'], true)) {
+            if (! $model->is_active && $model instanceof TransactionCategory && $model->code === 'IN-04') {
                 throw ValidationException::withMessages(['status' => 'Kategori ini menunggu keputusan aturan bisnis.']);
             }
             $before = $this->auditValues($model->getAttributes());

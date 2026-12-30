@@ -3,7 +3,6 @@
 namespace App\Livewire;
 
 use App\Models\FundAccount;
-use App\Models\PaymentMethod;
 use App\Models\Transaction;
 use App\Models\TransactionCategory;
 use App\Services\TransactionService;
@@ -74,13 +73,23 @@ class IncomeManager extends Component
         $this->resetPage();
     }
 
+    public function updatedFormCategoryId(): void
+    {
+        $code = TransactionCategory::query()->whereKey($this->form['category_id'] ?? null)->value('code');
+        $types = app(TransactionService::class)->incomeAccountTypes($code);
+        $accountIds = FundAccount::query()->where('is_active', true)->whereIn('type', $types)->pluck('id');
+        if (! $accountIds->contains((int) ($this->form['destination_account_id'] ?? 0))) {
+            $this->form['destination_account_id'] = $accountIds->count() === 1 ? (string) $accountIds->first() : '';
+        }
+    }
+
     public function resetForm(): void
     {
         $this->editingId = null;
         $this->token = (string) str()->uuid();
         $this->form = [
             'transaction_at' => '', 'category_id' => '', 'destination_account_id' => '',
-            'payment_method_id' => '', 'title' => '', 'amount' => '', 'description' => '', 'reason' => '',
+            'title' => '', 'amount' => '', 'description' => '', 'reason' => '',
         ];
         $this->resetValidation();
     }
@@ -96,7 +105,6 @@ class IncomeManager extends Component
             'transaction_at' => $transaction->transaction_at->setTimezone('Asia/Jakarta')->format('Y-m-d\TH:i'),
             'category_id' => (string) $transaction->category_id,
             'destination_account_id' => (string) $transaction->destination_account_id,
-            'payment_method_id' => (string) $transaction->payment_method_id,
             'title' => $transaction->title, 'amount' => $transaction->amount,
             'description' => $transaction->description ?? '', 'reason' => '',
         ];
@@ -114,7 +122,9 @@ class IncomeManager extends Component
     {
         $this->checkAccess();
         try {
-            $transaction = $service->saveIncome($this->form + ['token' => $this->token], Auth::id(), $this->editingId);
+            $input = $this->form + ['token' => $this->token];
+            unset($input['payment_method_id']);
+            $transaction = $service->saveIncome($input, Auth::id(), $this->editingId);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $field => $messages) {
                 $this->addError('form.'.$field, $messages[0]);
@@ -154,14 +164,17 @@ class IncomeManager extends Component
         $query = $service->filteredQuery('income', ['search' => $this->search, 'from' => $this->from,
             'until' => $this->until, 'category' => $this->categoryFilter, 'status' => $this->statusFilter]);
         $total = $service->activeTotal($query);
-        $rows = $query->with(['category', 'destinationAccount', 'paymentMethod'])
+        $rows = $query->with(['category', 'destinationAccount'])
             ->orderByDesc('transaction_at')->orderByDesc('id')->paginate(10);
-        $categories = TransactionCategory::query()->where('type', 'income')->orderBy('name')->get();
+        $codes = ['IN-01', 'IN-03', 'IN-02', 'IN-06'];
+        $categories = TransactionCategory::query()->where('type', 'income')->whereIn('code', $codes)->get()
+            ->sortBy(fn ($category) => array_search($category->code, $codes, true));
         $accounts = FundAccount::query()->where('is_active', true)->whereIn('type', ['cash', 'bank'])->orderBy('name')->get();
-        $methods = PaymentMethod::query()->where('is_active', true)->whereRaw('UPPER(name) <> ?', ['QRIS'])->orderBy('name')->get();
+        $selectedCategory = $categories->firstWhere('id', (int) ($this->form['category_id'] ?? 0));
+        $eligibleAccounts = $accounts->whereIn('type', $service->incomeAccountTypes($selectedCategory?->code));
         $detail = $this->detailId ? Transaction::query()->with(['category', 'destinationAccount', 'paymentMethod'])->where('type', 'income')->find($this->detailId) : null;
 
-        return view('livewire.income-manager', compact('rows', 'categories', 'accounts', 'methods', 'detail', 'total'))
+        return view('livewire.income-manager', compact('rows', 'categories', 'eligibleAccounts', 'selectedCategory', 'detail', 'total'))
             ->layout('layouts.admin', ['title' => 'Pemasukan']);
     }
 }

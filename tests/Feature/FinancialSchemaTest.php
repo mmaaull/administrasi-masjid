@@ -68,8 +68,13 @@ class FinancialSchemaTest extends TestCase
         $this->assertSame($counts, [
             TransactionCategory::count(), FundAccount::count(), PaymentMethod::count(), CashDenomination::count(),
         ]);
-        $this->assertSame([6, 2, 3, 3], $counts);
-        $this->assertFalse(TransactionCategory::where('code', 'IN-03')->firstOrFail()->is_active);
+        $this->assertSame([8, 2, 3, 3], $counts);
+        $this->assertSame('Infaq Jumat Cash', TransactionCategory::where('code', 'IN-01')->value('name'));
+        $this->assertSame('Infaq Jumat QRIS', TransactionCategory::where('code', 'IN-03')->value('name'));
+        $this->assertSame('Lainnya', TransactionCategory::where('code', 'IN-06')->value('name'));
+        $this->assertSame(['Bisyarah', 'Operasional Masjid', 'Lainnya'],
+            TransactionCategory::where('type', 'expense')->orderBy('code')->pluck('name')->all());
+        $this->assertTrue(TransactionCategory::where('code', 'IN-03')->firstOrFail()->is_active);
         $this->assertFalse(TransactionCategory::where('code', 'IN-04')->firstOrFail()->is_active);
         $this->assertSame('activity', TransactionCategory::where('code', 'IN-04')->firstOrFail()->report_group);
         $this->assertSame(0, User::count());

@@ -66,8 +66,11 @@ class IncomeManagerTest extends TestCase
         $this->assertNull($transaction->source_account_id);
         $this->assertTrue($report->fresh()->needs_revision);
         $this->assertSame(1, AuditLog::where('auditable_type', Transaction::class)->count());
-        $edited = $service->saveIncome(array_replace($input, ['title' => 'Koreksi uji', 'amount' => '2000.02', 'reason' => 'Koreksi sintetis']), $actor, $transaction->id);
+        $editInput = array_replace($input, ['title' => 'Koreksi uji', 'amount' => '2000.02', 'reason' => 'Koreksi sintetis']);
+        unset($editInput['payment_method_id']);
+        $edited = $service->saveIncome($editInput, $actor, $transaction->id);
         $this->assertSame('2000.02', $edited->amount);
+        $this->assertSame($input['payment_method_id'], $edited->payment_method_id);
         $this->assertSame('1000.01', AuditLog::where('action', 'updated')->firstOrFail()->old_values['amount']);
         $service->cancelIncome($transaction->id, 'Duplikasi sintetis', $actor);
         $this->assertSame('cancelled', $transaction->fresh()->status);
@@ -87,15 +90,14 @@ class IncomeManagerTest extends TestCase
                 $this->assertSame(0, Transaction::count());
             }
         }
-        foreach (['IN-03', 'IN-04'] as $code) {
-            $category = TransactionCategory::where('code', $code)->firstOrFail();
-            $category->is_active = true;
-            $category->save();
-            $this->expectValidationFailure(array_replace($this->input(), ['category_id' => $category->id]), $actor);
-        }
-        $this->expectValidationFailure(array_replace($this->input(), ['category_id' => TransactionCategory::where('code', 'EX-01')->value('id')]), $actor);
+        $category = TransactionCategory::where('code', 'IN-04')->firstOrFail();
+        $category->is_active = true;
+        $category->save();
+        $this->expectValidationFailure(array_replace($this->input(), ['category_id' => $category->id]), $actor);
+        $this->expectValidationFailure(array_replace($this->input(), ['category_id' => TransactionCategory::where('code', 'EX-03')->value('id')]), $actor);
         $this->expectValidationFailure(array_replace($this->input(), ['payment_method_id' => PaymentMethod::where('name', 'QRIS')->value('id')]), $actor);
         $this->expectValidationFailure(array_replace($this->input(), ['destination_account_id' => FundAccount::factory()->create(['is_active' => false])->id]), $actor);
+        $this->expectValidationFailure(array_replace($this->input(), ['destination_account_id' => FundAccount::where('type', 'bank')->value('id')]), $actor);
         $this->expectValidationFailure(array_replace($this->input(), ['transaction_at' => 'tidak-valid']), $actor);
         $this->assertSame(0, Transaction::count());
 
@@ -141,11 +143,11 @@ class IncomeManagerTest extends TestCase
             ->set('form.transaction_at', $input['transaction_at'])
             ->set('form.category_id', (string) $input['category_id'])
             ->set('form.destination_account_id', (string) $input['destination_account_id'])
-            ->set('form.payment_method_id', (string) $input['payment_method_id'])
             ->set('form.title', $input['title'])
             ->set('form.amount', $input['amount'])
             ->call('save')->assertHasNoErrors();
         $transaction = Transaction::sole();
+        $this->assertNull($transaction->payment_method_id);
         $component->call('detail', $transaction->id)->assertSee('Detail '.$transaction->transaction_code)
             ->call('edit', $transaction->id)
             ->set('form.amount', '3000.03')
@@ -162,5 +164,44 @@ class IncomeManagerTest extends TestCase
             ->assertSee($transaction->transaction_code);
         Livewire::test(IncomeManager::class)->set('statusFilter', 'all')
             ->set('from', '2030-01-03')->assertDontSee($transaction->transaction_code);
+    }
+
+    public function test_four_income_options_and_qris_goes_to_bank_without_payment_method(): void
+    {
+        Livewire::test(IncomeManager::class)
+            ->assertSeeInOrder(['Infaq Jumat Cash', 'Infaq Jumat QRIS', 'Infaq Kegiatan', 'Lainnya'])
+            ->assertDontSee('id="income-method"', false)
+            ->assertDontSee('Peminjaman Masjid');
+
+        $bankId = FundAccount::where('type', 'bank')->value('id');
+        $cashId = FundAccount::where('type', 'cash')->value('id');
+        $qrisId = TransactionCategory::where('code', 'IN-03')->value('id');
+        Livewire::test(IncomeManager::class)
+            ->set('form.category_id', (string) $qrisId)
+            ->assertSet('form.destination_account_id', (string) $bankId)
+            ->set('form.category_id', (string) TransactionCategory::where('code', 'IN-01')->value('id'))
+            ->assertSet('form.destination_account_id', (string) $cashId);
+        Livewire::test(IncomeManager::class)
+            ->set('form.transaction_at', '2030-01-02T07:00')
+            ->set('form.category_id', (string) $qrisId)
+            ->set('form.destination_account_id', (string) $bankId)
+            ->set('form.title', 'QRIS sintetis')
+            ->set('form.amount', '1000.01')
+            ->call('save')->assertHasNoErrors();
+
+        $transaction = Transaction::sole();
+        $this->assertSame('qris', $transaction->report_group);
+        $this->assertSame($bankId, $transaction->destination_account_id);
+        $this->assertNull($transaction->payment_method_id);
+
+        try {
+            app(TransactionService::class)->saveIncome(array_replace($this->input(), [
+                'token' => (string) str()->uuid(), 'category_id' => $qrisId,
+                'destination_account_id' => FundAccount::where('type', 'cash')->value('id'),
+            ]), auth()->id());
+            $this->fail('QRIS dengan tujuan kas diterima.');
+        } catch (ValidationException) {
+            $this->assertSame(1, Transaction::count());
+        }
     }
 }
